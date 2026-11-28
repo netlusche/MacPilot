@@ -3,6 +3,22 @@
 All notable changes to MacPilot are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] – 2026-11-28
+
+### Added
+- **Storage tab**: live drive activity (read and write) as a graph, all mounted file systems with free space and usage, and drive health (SMART) via udisks2 without root: status, temperature, power-on hours, bad sectors, firmware and serial number.
+- **Network tab**: live throughput (download and upload) as a graph with totals since system start, Wi-Fi details (SSID, signal, frequency band, link speed, driver), IPv4 and IPv6 addresses, gateway, DNS servers and MAC address. Ethernet and VPN interfaces show up automatically.
+- **Wi-Fi switch** on the network tab (via NetworkManager, no password needed). Greyed out with a hint if Wi-Fi is blocked by hardware.
+- Fallback without NetworkManager: addresses, gateway and DNS from `ip` and `/etc/resolv.conf`, signal from `/proc/net/wireless`.
+- Overview shows free space on the system drive and the current network throughput below the model name.
+- `--diagnose` also lists udisks2 drives, file systems, NetworkManager and network interfaces.
+- History graphs can show two lines and scale automatically.
+
+### Changed
+- Eight tabs: Overview, Battery, Thermals, Storage, Network, Controls, Processes, Cleanup. The English label of the maintenance tab is now “Cleanup” (German stays „Wartung“).
+- Storage usage moved from the maintenance tab to the new storage tab.
+- The tab bar moves to the bottom below a window width of about 1160 px, the default window is a bit wider (1220 px).
+
 ## [1.1.0] – 2026-11-28
 
 ### Added
@@ -32,5 +48,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - First release: overview with gauges and history, battery, thermals with heat warning, controls for brightness, power profiles and “stay awake”, processes, maintenance for Arch/Manjaro.
 - German user interface, installer for `~/.local`.
 
+[1.2.0]: https://github.com/netlusche/MacPilot/releases/tag/v1.2.0
 [1.1.0]: https://github.com/netlusche/MacPilot/releases/tag/v1.1.0
 [1.0.0]: https://github.com/netlusche/MacPilot/releases/tag/v1.0.0
