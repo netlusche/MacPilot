@@ -30,7 +30,7 @@ import cairo  # noqa: E402
 
 APP_ID = "de.frankie.MacPilot"
 APP_NAME = "MacPilot"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 SYS = os.environ.get("MACPILOT_SYSFS", "/sys")
 TICK_SECONDS = 2
@@ -183,7 +183,7 @@ def human_bytes(n):
     for unit, size in (("TB", 1 << 40), ("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
         if n >= size:
             return f"{num(n / size, 1)} {unit}"
-    return f"{n} B"
+    return f"{int(n)} B"
 
 
 def human_duration(seconds):
@@ -477,6 +477,107 @@ class ProcSampler:
         return procs
 
 
+class DiskSampler:
+    """Lese- und Schreibrate aller physischen Laufwerke aus /proc/diskstats."""
+
+    def __init__(self):
+        self.prev = None
+        self.prev_time = None
+
+    @staticmethod
+    def disks():
+        try:
+            names = os.listdir(os.path.join(SYS, "block"))
+        except OSError:
+            return set()
+        skip = ("loop", "ram", "zram", "dm-", "sr", "fd", "md")
+        return {n for n in names if not n.startswith(skip)}
+
+    def sample(self):
+        disks = self.disks()
+        rd = wr = 0
+        for ln in (read("/proc/diskstats", "") or "").splitlines():
+            f = ln.split()
+            if len(f) > 9 and f[2] in disks:
+                rd += int(f[5]) * 512
+                wr += int(f[9]) * 512
+        now = time.monotonic()
+        out = {"read": None, "write": None}
+        if self.prev and now > self.prev_time:
+            dt = now - self.prev_time
+            out = {"read": max(0, rd - self.prev[0]) / dt, "write": max(0, wr - self.prev[1]) / dt}
+        self.prev, self.prev_time = (rd, wr), now
+        return out
+
+
+class NetSampler:
+    """Durchsatz und Zähler der Netzwerkschnittstellen aus /sys/class/net."""
+    VIRTUAL = ("lo", "docker", "veth", "br-", "virbr", "vnet", "tap")
+
+    def __init__(self):
+        self.prev = {}
+        self.prev_time = None
+
+    @classmethod
+    def interfaces(cls):
+        base = os.path.join(SYS, "class/net")
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            return []
+        out = []
+        for n in names:
+            if n.startswith(cls.VIRTUAL):
+                continue
+            p = os.path.join(base, n)
+            if os.path.isdir(os.path.join(p, "wireless")) or os.path.exists(os.path.join(p, "phy80211")):
+                kind = "wifi"
+            elif os.path.exists(os.path.join(p, "device")):
+                kind = "ethernet"
+            elif n.startswith(("wg", "tun", "tailscale", "ppp")):
+                kind = "vpn"
+            else:
+                continue
+            out.append((n, kind))
+        order = {"wifi": 0, "ethernet": 1, "vpn": 2}
+        return sorted(out, key=lambda x: (order[x[1]], x[0]))
+
+    def sample(self):
+        base = os.path.join(SYS, "class/net")
+        now = time.monotonic()
+        res, cur = {}, {}
+        for name, kind in self.interfaces():
+            p = os.path.join(base, name)
+            rx = read_int(os.path.join(p, "statistics/rx_bytes"), 0) or 0
+            tx = read_int(os.path.join(p, "statistics/tx_bytes"), 0) or 0
+            cur[name] = (rx, tx)
+            rate_rx = rate_tx = None
+            if name in self.prev and self.prev_time and now > self.prev_time:
+                dt = now - self.prev_time
+                rate_rx = max(0, rx - self.prev[name][0]) / dt
+                rate_tx = max(0, tx - self.prev[name][1]) / dt
+            res[name] = {
+                "kind": kind, "rx": rx, "tx": tx, "rate_rx": rate_rx, "rate_tx": rate_tx,
+                "state": read(os.path.join(p, "operstate"), "unknown"),
+                "mac": read(os.path.join(p, "address"), ""),
+                "speed": read_int(os.path.join(p, "speed")),
+                "driver": os.path.basename(os.path.realpath(os.path.join(p, "device/driver")))
+                          if os.path.exists(os.path.join(p, "device/driver")) else "",
+            }
+        self.prev, self.prev_time = cur, now
+        up = [r for r in res.values() if r["state"] not in ("down", "notpresent", "lowerlayerdown")]
+        total_rx = sum(r["rate_rx"] or 0 for r in up)
+        total_tx = sum(r["rate_tx"] or 0 for r in up)
+        have = any(r["rate_rx"] is not None for r in res.values())
+        return {"ifaces": res, "rx": total_rx if have else None, "tx": total_tx if have else None}
+
+
+def human_rate(bps):
+    if bps is None:
+        return "–"
+    return human_bytes(bps) + "/s"
+
+
 class Backlight:
     """Bildschirm (subsystem 'backlight') oder Tastatur (subsystem 'leds')."""
 
@@ -690,16 +791,29 @@ class Gauge(Gtk.Overlay):
 
 
 class HistoryGraph(Gtk.DrawingArea):
-    def __init__(self, lo, hi, height=130):
+    """Verlaufsgraph mit einer oder zwei Linien, fester oder automatischer Skala."""
+    SECOND = ("#9141ac", "#dc8add")  # (hell, dunkel) für die zweite Linie
+
+    def __init__(self, lo, hi, height=130, series=1, auto=False):
         super().__init__(content_height=height, hexpand=True)
-        self.lo, self.hi = lo, hi
-        self.data = deque(maxlen=HISTORY_LEN)
+        self.lo, self.hi, self.auto = lo, hi, auto
+        self.series = [deque(maxlen=HISTORY_LEN) for _i in range(series)]
+        self.data = self.series[0]
         self.set_draw_func(self._draw)
 
-    def push(self, v):
-        if v is not None:
-            self.data.append(v)
+    def push(self, *values):
+        if values and values[0] is not None:
+            for s, v in zip(self.series, values):
+                s.append(v if v is not None else 0)
             self.queue_draw()
+
+    @classmethod
+    def series_rgba(cls, idx):
+        if idx == 0:
+            return accent_rgba()
+        c = Gdk.RGBA()
+        c.parse(cls.SECOND[1] if Adw.StyleManager.get_default().get_dark() else cls.SECOND[0])
+        return c
 
     def _draw(self, area, cr, w, h):
         fg = fg_color(area)
@@ -713,36 +827,57 @@ class HistoryGraph(Gtk.DrawingArea):
             cr.stroke()
         if len(self.data) < 2:
             return
+        hi = self.hi
+        if self.auto:
+            peak = max((max(s) for s in self.series if s), default=0)
+            hi = max(self.hi, peak * 1.25)
+        span = hi - self.lo
         step = w / (HISTORY_LEN - 1)
-        x0 = w - (len(self.data) - 1) * step
-        span = self.hi - self.lo
 
         def y_of(v):
             f = max(0.0, min(1.0, (v - self.lo) / span))
             return h - pad - f * (h - 2 * pad)
 
-        pts = [(x0 + i * step, y_of(v)) for i, v in enumerate(self.data)]
-        c = accent_rgba()
-        cr.move_to(pts[0][0], h)
-        for x, y in pts:
-            cr.line_to(x, y)
-        cr.line_to(pts[-1][0], h)
-        cr.close_path()
-        grad = cairo.LinearGradient(0, 0, 0, h)
-        grad.add_color_stop_rgba(0, c.red, c.green, c.blue, 0.35)
-        grad.add_color_stop_rgba(1, c.red, c.green, c.blue, 0.02)
-        cr.set_source(grad)
-        cr.fill()
-        cr.set_line_width(2)
-        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        for idx in reversed(range(len(self.series))):
+            data = self.series[idx]
+            if len(data) < 2:
+                continue
+            x0 = w - (len(data) - 1) * step
+            pts = [(x0 + i * step, y_of(v)) for i, v in enumerate(data)]
+            c = self.series_rgba(idx)
+            cr.move_to(pts[0][0], h)
+            for x, y in pts:
+                cr.line_to(x, y)
+            cr.line_to(pts[-1][0], h)
+            cr.close_path()
+            grad = cairo.LinearGradient(0, 0, 0, h)
+            grad.add_color_stop_rgba(0, c.red, c.green, c.blue, 0.30 if idx == 0 else 0.18)
+            grad.add_color_stop_rgba(1, c.red, c.green, c.blue, 0.02)
+            cr.set_source(grad)
+            cr.fill()
+            cr.set_line_width(2)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+            cr.set_source_rgba(c.red, c.green, c.blue, 1)
+            cr.move_to(*pts[0])
+            for p in pts[1:]:
+                cr.line_to(*p)
+            cr.stroke()
+            x, y = pts[-1]
+            cr.arc(x - 1, y, 3.5, 0, 2 * math.pi)
+            cr.fill()
+
+
+def legend_dot(idx):
+    """Kleiner Farbpunkt passend zur Linie idx eines HistoryGraph."""
+    area = Gtk.DrawingArea(content_width=10, content_height=10, valign=Gtk.Align.CENTER)
+
+    def draw(_a, cr, w, h):
+        c = HistoryGraph.series_rgba(idx)
         cr.set_source_rgba(c.red, c.green, c.blue, 1)
-        cr.move_to(*pts[0])
-        for p in pts[1:]:
-            cr.line_to(*p)
-        cr.stroke()
-        x, y = pts[-1]
-        cr.arc(x - 1, y, 3.5, 0, 2 * math.pi)
+        cr.arc(w / 2, h / 2, 4, 0, 2 * math.pi)
         cr.fill()
+    area.set_draw_func(draw)
+    return area
 
 
 def card(*children, css=("card", "stat-card"), spacing=8):
@@ -979,6 +1114,219 @@ def is_apple_hardware():
     return "Mac" in product or "Apple" in vendor or os.path.isdir(os.path.join(SYS, "devices/platform/applesmc.768"))
 
 
+
+# --------------------------------------------------------------------------- Speicher & Netzwerk (Daten)
+
+def _system_bus():
+    try:
+        return Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    except GLib.Error:
+        return None
+
+
+def dbus_get_all(bus, name, path, iface):
+    try:
+        v = bus.call_sync(name, path, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (iface,)),
+                          GLib.VariantType.new("(a{sv})"), Gio.DBusCallFlags.NONE, 3000, None)
+        return v.unpack()[0]
+    except GLib.Error:
+        return {}
+
+
+def filesystems():
+    """Echte Dateisysteme (Blockgeräte), jedes nur einmal."""
+    out, seen = [], set()
+    for ln in (read("/proc/mounts", "") or "").splitlines():
+        parts = ln.split()
+        if len(parts) < 3:
+            continue
+        dev, mnt, fstype = parts[0], parts[1].replace("\\040", " "), parts[2]
+        if not dev.startswith("/dev/") or dev.startswith("/dev/loop") or fstype in ("squashfs", "iso9660"):
+            continue
+        try:
+            st = os.statvfs(mnt)
+            key = os.stat(mnt).st_dev
+        except OSError:
+            continue
+        if key in seen or dev in seen:
+            continue
+        seen.update((key, dev))
+        total = st.f_blocks * st.f_frsize
+        if total == 0:
+            continue
+        out.append({"device": dev, "mount": mnt, "fstype": fstype, "total": total,
+                    "free": st.f_bavail * st.f_frsize, "used": total - st.f_bfree * st.f_frsize})
+    home = GLib.get_home_dir()
+    order = {"/": 0, home: 1, "/home": 1, "/boot": 2, "/boot/efi": 3, "/efi": 3}
+    return sorted(out, key=lambda f: (order.get(f["mount"], 9), f["mount"]))
+
+
+def drives():
+    """Laufwerke mit SMART-Daten über udisks2 (ohne root). None, wenn udisks2 fehlt."""
+    bus = _system_bus()
+    if bus is None:
+        return None
+    try:
+        v = bus.call_sync("org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+                          "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None,
+                          GLib.VariantType.new("(a{oa{sa{sv}}})"), Gio.DBusCallFlags.NONE, 5000, None)
+    except GLib.Error:
+        return None
+    out = []
+    for path, ifaces in v.unpack()[0].items():
+        d = ifaces.get("org.freedesktop.UDisks2.Drive")
+        if not d or not d.get("Size"):
+            continue
+        info = {"path": path, "model": " ".join(x for x in (d.get("Vendor", ""), d.get("Model", "")) if x).strip(),
+                "size": d.get("Size", 0), "serial": d.get("Serial", ""), "firmware": d.get("Revision", ""),
+                "rotational": d.get("RotationRate", 0) not in (0, -1), "removable": d.get("Removable", False),
+                "bus": d.get("ConnectionBus", ""), "smart": None}
+        ata = ifaces.get("org.freedesktop.UDisks2.Drive.Ata")
+        nvme = ifaces.get("org.freedesktop.UDisks2.NVMe.Controller")
+        if ata and ata.get("SmartSupported"):
+            temp_k = ata.get("SmartTemperature", 0)
+            info["smart"] = {
+                "enabled": ata.get("SmartEnabled", False), "updated": ata.get("SmartUpdated", 0),
+                "failing": ata.get("SmartFailing", False), "hours": ata.get("SmartPowerOnSeconds", 0) / 3600,
+                "temp": temp_k - 273.15 if temp_k else None, "bad_sectors": ata.get("SmartNumBadSectors", 0),
+                "attr_failing": ata.get("SmartNumAttributesFailing", 0)}
+        elif nvme and nvme.get("SmartUpdated", 0):
+            temp_k = nvme.get("SmartTemperature", 0)
+            info["smart"] = {
+                "enabled": True, "updated": nvme.get("SmartUpdated", 0),
+                "failing": bool(nvme.get("SmartCriticalWarning", [])), "hours": nvme.get("SmartPowerOnHours", 0),
+                "temp": temp_k - 273.15 if temp_k else None, "bad_sectors": 0, "attr_failing": 0}
+        out.append(info)
+    return sorted(out, key=lambda d: (d["removable"], d["model"]))
+
+
+class NetworkInfo:
+    """Netzwerkdetails über NetworkManager, sonst über ip und /etc/resolv.conf."""
+    NM = "org.freedesktop.NetworkManager"
+    NM_PATH = "/org/freedesktop/NetworkManager"
+
+    def __init__(self):
+        self.bus = _system_bus()
+
+    def nm_available(self):
+        if self.bus is None:
+            return False
+        try:
+            v = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                   "NameHasOwner", GLib.Variant("(s)", (self.NM,)), GLib.VariantType.new("(b)"),
+                                   Gio.DBusCallFlags.NONE, 2000, None)
+            return v.unpack()[0]
+        except GLib.Error:
+            return False
+
+    def snapshot(self):
+        if self.nm_available():
+            try:
+                return self._from_nm()
+            except (GLib.Error, KeyError, TypeError, ValueError):
+                pass
+        return self._from_system()
+
+    @staticmethod
+    def _ssid(raw):
+        try:
+            return bytes(raw).decode("utf-8", errors="replace")
+        except (TypeError, ValueError):
+            return ""
+
+    def _ipconfig(self, path, version):
+        if not path or path == "/":
+            return [], "", []
+        props = dbus_get_all(self.bus, self.NM, path, f"{self.NM}.IP{version}Config")
+        addrs = [f"{a['address']}/{a['prefix']}" for a in props.get("AddressData", []) if "address" in a]
+        dns = [d["address"] for d in props.get("NameserverData", []) if isinstance(d, dict) and "address" in d]
+        if not dns and version == 4:
+            dns = [".".join(str(b) for b in n.to_bytes(4, "little")) for n in props.get("Nameservers", [])]
+        return addrs, props.get("Gateway", ""), dns
+
+    def _from_nm(self):
+        root = dbus_get_all(self.bus, self.NM, self.NM_PATH, self.NM)
+        out = {"nm": True, "wifi_enabled": root.get("WirelessEnabled"),
+               "wifi_hw": root.get("WirelessHardwareEnabled", True), "ifaces": {}}
+        dns_cfg = dbus_get_all(self.bus, self.NM, self.NM_PATH + "/DnsManager",
+                               self.NM + ".DnsManager").get("Configuration", [])
+        dns_by_iface = {}
+        for entry in dns_cfg:
+            dns_by_iface.setdefault(entry.get("interface", ""), []).extend(entry.get("nameservers", []))
+        for dev in root.get("Devices", []):
+            d = dbus_get_all(self.bus, self.NM, dev, f"{self.NM}.Device")
+            name = d.get("Interface")
+            if not name or d.get("DeviceType") not in (1, 2, 29, 16):  # Ethernet, WLAN, WireGuard, Tun
+                continue
+            info = {"state": d.get("State", 0), "driver": d.get("Driver", ""), "connection": ""}
+            ac = d.get("ActiveConnection", "/")
+            if ac and ac != "/":
+                info["connection"] = dbus_get_all(self.bus, self.NM, ac, f"{self.NM}.Connection.Active").get("Id", "")
+            info["ipv4"], info["gw4"], dns4 = self._ipconfig(d.get("Ip4Config"), 4)
+            info["ipv6"], info["gw6"], dns6 = self._ipconfig(d.get("Ip6Config"), 6)
+            dns = dns_by_iface.get(name) or dns4 + dns6
+            info["dns"] = list(dict.fromkeys(dns))
+            if d.get("DeviceType") == 2:
+                w = dbus_get_all(self.bus, self.NM, dev, f"{self.NM}.Device.Wireless")
+                info["bitrate"] = (w.get("Bitrate", 0) or 0) / 1000
+                ap = w.get("ActiveAccessPoint", "/")
+                if ap and ap != "/":
+                    a = dbus_get_all(self.bus, self.NM, ap, f"{self.NM}.AccessPoint")
+                    info.update(ssid=self._ssid(a.get("Ssid", [])), signal=a.get("Strength"),
+                                freq=a.get("Frequency"))
+            out["ifaces"][name] = info
+        return out
+
+    @staticmethod
+    def _from_system():
+        out = {"nm": False, "wifi_enabled": None, "wifi_hw": True, "ifaces": {}}
+        addr = _run_capture(["ip", "-j", "addr"], timeout=5)
+        try:
+            for item in json.loads(addr or "[]"):
+                v4 = [f"{a['local']}/{a['prefixlen']}" for a in item.get("addr_info", []) if a.get("family") == "inet"]
+                v6 = [f"{a['local']}/{a['prefixlen']}" for a in item.get("addr_info", [])
+                      if a.get("family") == "inet6" and a.get("scope") != "link"]
+                out["ifaces"][item["ifname"]] = {"ipv4": v4, "ipv6": v6, "gw4": "", "gw6": "", "dns": []}
+        except (ValueError, KeyError, TypeError):
+            pass
+        route = _run_capture(["ip", "-j", "route", "show", "default"], timeout=5)
+        try:
+            for r in json.loads(route or "[]"):
+                if r.get("dev") in out["ifaces"] and r.get("gateway"):
+                    out["ifaces"][r["dev"]]["gw4"] = r["gateway"]
+        except (ValueError, TypeError):
+            pass
+        dns = [ln.split()[1] for ln in (read("/etc/resolv.conf", "") or "").splitlines()
+               if ln.startswith("nameserver") and len(ln.split()) > 1]
+        for info in out["ifaces"].values():
+            info["dns"] = dns
+        wifi = (read("/proc/net/wireless", "") or "").splitlines()[2:]
+        for ln in wifi:
+            parts = ln.split()
+            if len(parts) > 3:
+                name = parts[0].rstrip(":")
+                try:
+                    quality = float(parts[2].rstrip("."))
+                    out["ifaces"].setdefault(name, {})["signal"] = round(min(100, quality / 70 * 100))
+                except ValueError:
+                    pass
+        return out
+
+    def set_wifi(self, enabled, on_error=None):
+        if self.bus is None:
+            return
+
+        def done(bus, res):
+            try:
+                bus.call_finish(res)
+            except GLib.Error as exc:
+                if on_error:
+                    on_error(exc)
+        self.bus.call(self.NM, self.NM_PATH, "org.freedesktop.DBus.Properties", "Set",
+                      GLib.Variant("(ssv)", (self.NM, "WirelessEnabled", GLib.Variant("b", enabled))),
+                      None, Gio.DBusCallFlags.NONE, 5000, None, done)
+
+
 # --------------------------------------------------------------------------- Seiten
 
 class OverviewPage:
@@ -992,6 +1340,8 @@ class OverviewPage:
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         head.append(self.model_label)
         head.append(self.sub_label)
+        self.quick_label = Gtk.Label(css_classes=["caption", "dim-label", "numeric"], xalign=0, wrap=True)
+        head.append(self.quick_label)
         if not is_apple_hardware():
             head.append(Gtk.Label(label=_("MacPilot is built for Intel MacBooks up to 2015, "
                                           "some areas stay empty on this device."),
@@ -1044,6 +1394,16 @@ class OverviewPage:
         self.model_label.set_label(info["model"])
         self.sub_label.set_label(_("{distro}  ·  Kernel {kernel}  ·  up for {uptime}").format(
             distro=info["distro"], kernel=info["kernel"], uptime=human_duration(info["uptime"])))
+        quick = []
+        try:
+            st = os.statvfs("/")
+            quick.append(_("{free} free on the system drive").format(free=human_bytes(st.f_bavail * st.f_frsize)))
+        except OSError:
+            pass
+        net = d.get("net") or {}
+        if net.get("rx") is not None:
+            quick.append(_("Network ↓ {down}  ↑ {up}").format(down=human_rate(net["rx"]), up=human_rate(net["tx"])))
+        self.quick_label.set_label("  ·  ".join(quick))
 
         t = d["cpu_temp"]
         g, s = self.gauges["temp"]
@@ -1286,6 +1646,339 @@ class ThermalPage:
                                         _("No temperature sensors found"))
 
 
+class StoragePage:
+    def __init__(self, win):
+        self.win = win
+        page = Adw.PreferencesPage()
+
+        io = Adw.PreferencesGroup()
+        self.io_graph = HistoryGraph(0, 1 << 20, series=2, auto=True)
+        self.io_read = Gtk.Label(css_classes=["numeric", "dim-label"], xalign=1)
+        self.io_write = Gtk.Label(css_classes=["numeric", "dim-label"], xalign=1)
+        top = Gtk.Box(spacing=12)
+        top.append(Gtk.Label(label=_("Drive activity"), css_classes=["card-title"], xalign=0, hexpand=True))
+        top.append(legend_dot(0))
+        top.append(self.io_read)
+        top.append(legend_dot(1))
+        top.append(self.io_write)
+        foot = Gtk.Label(label=_("read and write, last 3 minutes"), css_classes=["caption", "dim-label"], xalign=0)
+        io.add(card(top, self.io_graph, foot))
+        page.add(io)
+
+        self.fs_group = Adw.PreferencesGroup(title=_("File systems"))
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic", css_classes=["flat"],
+                             tooltip_text=_("Recalculate"), valign=Gtk.Align.CENTER)
+        refresh.connect("clicked", lambda *_a: self.refresh())
+        self.fs_group.set_header_suffix(refresh)
+        page.add(self.fs_group)
+
+        self.drive_group = Adw.PreferencesGroup(
+            title=_("Drives"),
+            description=_("Health data (SMART) comes from udisks2 and needs no root privileges"))
+        page.add(self.drive_group)
+        self._fs_rows, self._drive_rows = [], []
+        self._loaded = False
+        self.widget = page
+
+    def on_shown(self):
+        if not self._loaded:
+            self._loaded = True
+            self.refresh()
+        else:
+            self._show_fs(filesystems())
+
+    def refresh(self):
+        self._show_fs(filesystems())
+        run_in_thread(drives, self._show_drives)
+
+    def update(self, d):
+        io = d["disk"]
+        self.io_graph.push(io["read"], io["write"])
+        self.io_read.set_label(_("read {rate}").format(rate=human_rate(io["read"])))
+        self.io_write.set_label(_("write {rate}").format(rate=human_rate(io["write"])))
+
+    def _show_fs(self, fss):
+        for r in self._fs_rows:
+            self.fs_group.remove(r)
+        self._fs_rows = []
+        home = GLib.get_home_dir()
+        for f in fss:
+            title = {"/": _("System"), home: _("Home folder"), "/home": _("Home folder")}.get(f["mount"], f["mount"])
+            row = Adw.ActionRow(title=title, subtitle=_("{free} free of {total}").format(
+                free=human_bytes(f["free"]), total=human_bytes(f["total"])) + f"  ·  {f['device']}  ·  {f['fstype']}")
+            row.set_use_markup(False)
+            icon = "drive-removable-media-symbolic" if f["mount"].startswith(("/run/media", "/media")) \
+                else "drive-harddisk-symbolic"
+            row.add_prefix(Gtk.Image(icon_name=icon))
+            frac = f["used"] / f["total"] if f["total"] else 0
+            bar = Gtk.LevelBar(min_value=0, max_value=1, value=frac, valign=Gtk.Align.CENTER, width_request=200)
+            for name in ("low", "high", "full"):
+                bar.remove_offset_value(name)
+            if frac >= 0.95:
+                bar.add_css_class("fill-crit")
+            elif frac >= 0.85:
+                bar.add_css_class("fill-warn")
+            row.add_suffix(bar)
+            pct = value_label(f"{frac * 100:.0f} %")
+            pct.set_width_chars(5)
+            pct.set_xalign(1)
+            row.add_suffix(pct)
+            self.fs_group.add(row)
+            self._fs_rows.append(row)
+
+    def _show_drives(self, drv):
+        for r in self._drive_rows:
+            self.drive_group.remove(r)
+        self._drive_rows = []
+        if isinstance(drv, Exception) or drv is None:
+            row = Adw.ActionRow(title=_("udisks2 is not available"),
+                                subtitle=_("Without udisks2 MacPilot can’t read drive health data."))
+            self.drive_group.add(row)
+            self._drive_rows.append(row)
+            return
+        for dv in drv:
+            row = Adw.ExpanderRow(title=dv["model"] or _("Unknown drive"),
+                                  subtitle=self._drive_summary(dv))
+            row.set_use_markup(False)
+            icon = ("drive-removable-media-symbolic" if dv["removable"] or dv["bus"] == "usb" else
+                    "drive-harddisk-symbolic" if dv["rotational"] else "drive-harddisk-solidstate-symbolic")
+            row.add_prefix(Gtk.Image(icon_name=icon))
+            s = dv["smart"]
+            if s is not None:
+                status = Gtk.Label(label=_("SMART: problem") if s["failing"] else _("SMART: OK"),
+                                   css_classes=["temp-value", "lvl-crit" if s["failing"] else "lvl-ok"],
+                                   valign=Gtk.Align.CENTER)
+                row.add_suffix(status)
+            for title, value in self._drive_details(dv):
+                r = info_row(title)
+                r.value.set_label(value)
+                row.add_row(r)
+            self.drive_group.add(row)
+            self._drive_rows.append(row)
+        if not drv:
+            row = Adw.ActionRow(title=_("No drives found"))
+            self.drive_group.add(row)
+            self._drive_rows.append(row)
+
+    @staticmethod
+    def _kind(dv):
+        if dv["removable"] or dv["bus"] == "usb":
+            return _("removable drive")
+        return _("hard disk") if dv["rotational"] else _("SSD")
+
+    @classmethod
+    def _drive_summary(cls, dv):
+        parts = [human_bytes(dv["size"]), cls._kind(dv)]
+        s = dv["smart"]
+        if s and s["temp"] is not None:
+            parts.append(f"{num(s['temp'], 0)} °C")
+        return "  ·  ".join(parts)
+
+    @classmethod
+    def _drive_details(cls, dv):
+        rows = [(_("Capacity"), human_bytes(dv["size"])), (_("Type"), cls._kind(dv))]
+        if dv["firmware"]:
+            rows.append((_("Firmware"), dv["firmware"]))
+        if dv["serial"]:
+            rows.append((_("Serial number"), dv["serial"]))
+        s = dv["smart"]
+        if s is None:
+            rows.append((_("Health (SMART)"), _("not available")))
+            return rows
+        if not s["updated"]:
+            rows.append((_("Health (SMART)"), _("not read yet")))
+            return rows
+        rows.append((_("Health (SMART)"), _("problem detected") if s["failing"] else _("no problems")))
+        if s["temp"] is not None:
+            rows.append((_("Temperature"), f"{num(s['temp'], 0)} °C"))
+        if s["hours"]:
+            rows.append((_("Power-on time"), _("{hours} hours").format(hours=num(s["hours"], 0))))
+        if s["bad_sectors"]:
+            rows.append((_("Bad sectors"), str(s["bad_sectors"])))
+        if s["attr_failing"]:
+            rows.append((_("Failing attributes"), str(s["attr_failing"])))
+        return rows
+
+
+class NetworkPage:
+    def __init__(self, win):
+        self.win = win
+        self.info = NetworkInfo()
+        self._busy = False
+        self._updating = False
+        self._pending_until = 0
+        page = Adw.PreferencesPage()
+
+        tp = Adw.PreferencesGroup()
+        self.graph = HistoryGraph(0, 64 << 10, series=2, auto=True)
+        self.lbl_rx = Gtk.Label(css_classes=["numeric", "dim-label"], xalign=1)
+        self.lbl_tx = Gtk.Label(css_classes=["numeric", "dim-label"], xalign=1)
+        top = Gtk.Box(spacing=12)
+        top.append(Gtk.Label(label=_("Throughput"), css_classes=["card-title"], xalign=0, hexpand=True))
+        top.append(legend_dot(0))
+        top.append(self.lbl_rx)
+        top.append(legend_dot(1))
+        top.append(self.lbl_tx)
+        self.lbl_total = Gtk.Label(css_classes=["caption", "dim-label"], xalign=0)
+        tp.add(card(top, self.graph, self.lbl_total))
+        page.add(tp)
+
+        self.wifi_group = Adw.PreferencesGroup(title=_("Wi-Fi"))
+        self.sw_wifi = Adw.SwitchRow(title=_("Wi-Fi"), subtitle=_("Switch the wireless network on or off"))
+        self.sw_wifi.add_prefix(Gtk.Image(icon_name="network-wireless-symbolic"))
+        self.sw_wifi.connect("notify::active", self._on_wifi)
+        self.sw_wifi.set_visible(False)
+        self.wifi_group.add(self.sw_wifi)
+        page.add(self.wifi_group)
+
+        self.iface_group = Adw.PreferencesGroup(title=_("Connections"))
+        page.add(self.iface_group)
+        self._iface_rows = {}
+        self._details = {}
+        self.widget = page
+
+    def update(self, d):
+        net = d["net"]
+        self.graph.push(net["rx"], net["tx"])
+        self.lbl_rx.set_label(_("down {rate}").format(rate=human_rate(net["rx"])))
+        self.lbl_tx.set_label(_("up {rate}").format(rate=human_rate(net["tx"])))
+        tot_rx = sum(i["rx"] for i in net["ifaces"].values())
+        tot_tx = sum(i["tx"] for i in net["ifaces"].values())
+        self.lbl_total.set_label(_("since system start: {down} received, {up} sent").format(
+            down=human_bytes(tot_rx), up=human_bytes(tot_tx)))
+        self._sys = net["ifaces"]
+        if self.win.stack.get_visible_child_name() == "network":
+            self.on_shown()
+        else:
+            self._render()
+
+    def on_shown(self):
+        if not self._busy:
+            self._busy = True
+            run_in_thread(self.info.snapshot, self._apply)
+
+    def _apply(self, details):
+        self._busy = False
+        if not isinstance(details, Exception):
+            self._details = details
+        self._render()
+
+    def _render(self):
+        sysd = getattr(self, "_sys", {})
+        det = self._details or {}
+        has_wifi = any(i["kind"] == "wifi" for i in sysd.values())
+        self.wifi_group.set_visible(has_wifi)
+        if has_wifi and det.get("nm") and det.get("wifi_enabled") is not None:
+            self._updating = True
+            self.sw_wifi.set_visible(True)
+            if time.monotonic() > self._pending_until:
+                self.sw_wifi.set_active(bool(det["wifi_enabled"]))
+            self.sw_wifi.set_sensitive(det.get("wifi_hw", True))
+            self.sw_wifi.set_subtitle(_("Switch the wireless network on or off") if det.get("wifi_hw", True)
+                                      else _("Switched off by hardware"))
+            self._updating = False
+        else:
+            self.sw_wifi.set_visible(False)
+        if has_wifi and not det.get("nm"):
+            self.wifi_group.set_description(_("Without NetworkManager only basic Wi-Fi data is available."))
+        else:
+            self.wifi_group.set_description("")
+
+        names = list(sysd)
+        if list(self._iface_rows) != names:
+            for row in self._iface_rows.values():
+                self.iface_group.remove(row)
+            self._iface_rows = {}
+            for name in names:
+                row = Adw.ExpanderRow()
+                icon = {"wifi": "network-wireless-symbolic", "ethernet": "network-wired-symbolic"}.get(
+                    sysd[name]["kind"], "network-vpn-symbolic")
+                row.add_prefix(Gtk.Image(icon_name=icon))
+                row.rate = value_label()
+                row.add_suffix(row.rate)
+                row.detail_rows = []
+                self.iface_group.add(row)
+                self._iface_rows[name] = row
+        if not names:
+            self.iface_group.set_description(_("No network interfaces found"))
+        else:
+            self.iface_group.set_description("")
+        for name, s in sysd.items():
+            row = self._iface_rows[name]
+            info = det.get("ifaces", {}).get(name, {})
+            kind = {"wifi": _("Wi-Fi"), "ethernet": _("Ethernet"), "vpn": _("VPN")}[s["kind"]]
+            up = s["state"] == "up" or info.get("state") == 100 or (s["kind"] == "vpn" and s["state"] == "unknown")
+            title = f"{kind}  ·  {name}"
+            if s["kind"] == "wifi" and info.get("ssid") and up:
+                sub = _("Connected to “{ssid}”").format(ssid=info["ssid"])
+                if info.get("signal") is not None:
+                    sub += "  ·  " + _("Signal {pct} %").format(pct=info["signal"])
+            elif up:
+                sub = _("Connection active") + (f"  ·  {info['connection']}" if info.get("connection") else "")
+            else:
+                sub = _("No connection")
+            row.set_title(title)
+            row.set_subtitle(sub)
+            row.rate.set_label("" if not up else "↓ " + human_rate(s["rate_rx"]) + "   ↑ " + human_rate(s["rate_tx"]))
+            details = self._iface_details(s, info, up)
+            if [r.get_title() for r in row.detail_rows] != [t for t, _v in details]:
+                for r in row.detail_rows:
+                    row.remove(r)
+                row.detail_rows = []
+                for t, _v in details:
+                    r = info_row(t)
+                    r.set_use_markup(False)
+                    row.add_row(r)
+                    row.detail_rows.append(r)
+            for r, (_t, v) in zip(row.detail_rows, details):
+                r.value.set_label(v)
+
+    @staticmethod
+    def _iface_details(s, info, up):
+        rows = []
+        if s["kind"] == "wifi" and up:
+            if info.get("ssid"):
+                rows.append((_("Network (SSID)"), info["ssid"]))
+            if info.get("signal") is not None:
+                rows.append((_("Signal strength"), f"{info['signal']} %"))
+            if info.get("freq"):
+                band = "2,4 GHz" if info["freq"] < 3000 else ("5 GHz" if info["freq"] < 5925 else "6 GHz")
+                if LANG != "de":
+                    band = band.replace(",", ".")
+                rows.append((_("Frequency band"), f"{band}  ({info['freq']} MHz)"))
+            if info.get("bitrate"):
+                rows.append((_("Link speed"), f"{num(info['bitrate'], 0)} Mbit/s"))
+        if s["kind"] == "ethernet" and up and s.get("speed") and s["speed"] > 0:
+            rows.append((_("Link speed"), f"{num(s['speed'], 0)} Mbit/s"))
+        for a in info.get("ipv4", []):
+            rows.append((_("IPv4 address"), a))
+        for a in info.get("ipv6", []):
+            rows.append((_("IPv6 address"), a))
+        if info.get("gw4"):
+            rows.append((_("Gateway"), info["gw4"]))
+        if info.get("dns"):
+            rows.append((_("DNS servers"), ", ".join(info["dns"][:3])))
+        if s.get("mac"):
+            rows.append((_("MAC address"), s["mac"]))
+        if s.get("driver"):
+            rows.append((_("Driver"), s["driver"]))
+        rows.append((_("Received / sent"), f"{human_bytes(s['rx'])} / {human_bytes(s['tx'])}"))
+        return rows
+
+    def _on_wifi(self, sw, _p):
+        if self._updating:
+            return
+        on = sw.get_active()
+        self._pending_until = time.monotonic() + 5
+
+        def failed(e):
+            self._pending_until = 0
+            self.win.toast(_("Wi-Fi could not be switched: {error}").format(error=e.message))
+            self._render()
+        self.info.set_wifi(on, on_error=failed)
+        self.win.toast(_("Wi-Fi is switching on …") if on else _("Wi-Fi is switching off …"))
+
+
 class ControlsPage:
     def __init__(self, win):
         self.win = win
@@ -1504,16 +2197,12 @@ class MaintenancePage:
         self.backend = PackageBackend.detect()
         page = Adw.PreferencesPage()
 
-        self.disk_group = Adw.PreferencesGroup(title=_("Storage"))
+        g = Adw.PreferencesGroup(title=_("Clean up"),
+                                 description=_("Actions with a shield icon ask for your password via polkit"))
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", css_classes=["flat"],
                              tooltip_text=_("Recalculate"), valign=Gtk.Align.CENTER)
         refresh.connect("clicked", lambda *_a: self.refresh())
-        self.disk_group.set_header_suffix(refresh)
-        self.disk_rows = []
-        page.add(self.disk_group)
-
-        g = Adw.PreferencesGroup(title=_("Clean up"),
-                                 description=_("Actions with a shield icon ask for your password via polkit"))
+        g.set_header_suffix(refresh)
         self.r_cache = self.r_cache2 = None
         if self.backend:
             clean = self.backend.clean_action()
@@ -1582,7 +2271,6 @@ class MaintenancePage:
             self.refresh()
 
     def refresh(self):
-        self._refresh_disks()
         backend = self.backend
         flatpak = self.r_flatpak is not None
 
@@ -1662,38 +2350,6 @@ class MaintenancePage:
                     r.set_use_markup(False)
                     self.orphans.add_row(r)
                     self._orphan_children.append(r)
-
-    def _refresh_disks(self):
-        for r in self.disk_rows:
-            self.disk_group.remove(r)
-        self.disk_rows = []
-        seen = set()
-        for title, path in ((_("System"), "/"), (_("Home folder"), GLib.get_home_dir())):
-            try:
-                st = os.statvfs(path)
-                dev = os.stat(path).st_dev
-            except OSError:
-                continue
-            if dev in seen:
-                continue
-            seen.add(dev)
-            total, free = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
-            used = total - st.f_bfree * st.f_frsize
-            row = Adw.ActionRow(title=title, subtitle=_("{free} free of {total}").format(
-                free=human_bytes(free), total=human_bytes(total)))
-            row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
-            bar = Gtk.LevelBar(min_value=0, max_value=1, value=used / total if total else 0,
-                               valign=Gtk.Align.CENTER, width_request=200)
-            bar.add_offset_value("low", 0.75)
-            bar.add_offset_value("high", 0.9)
-            bar.add_offset_value("full", 1.0)
-            row.add_suffix(bar)
-            pct = value_label(f"{used / total * 100:.0f} %" if total else "–")
-            pct.set_width_chars(5)
-            pct.set_xalign(1)
-            row.add_suffix(pct)
-            self.disk_group.add(row)
-            self.disk_rows.append(row)
 
     def _run(self, argv, ok_msg, btn=None, then=None):
         try:
@@ -1783,13 +2439,15 @@ CSS = """
 .lvl-hot { color: mix(@warning_color, @error_color, 0.5); }
 .lvl-crit { color: @error_color; }
 .pill-small { border-radius: 9999px; padding: 4px 14px; }
+levelbar.fill-warn block.filled { background-color: @warning_bg_color; }
+levelbar.fill-crit block.filled { background-color: @error_bg_color; }
 flowboxchild { padding: 0; }
 """
 
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title=APP_NAME, default_width=1020, default_height=760)
+        super().__init__(application=app, title=APP_NAME, default_width=1220, default_height=780)
         self.set_size_request(520, 480)
         self.config = load_config()
         self._last_heat_note = 0
@@ -1802,6 +2460,8 @@ class MainWindow(Adw.ApplicationWindow):
             "overview": OverviewPage(self),
             "battery": BatteryPage(self),
             "thermal": ThermalPage(self),
+            "storage": StoragePage(self),
+            "network": NetworkPage(self),
             "controls": ControlsPage(self),
             "processes": ProcessPage(self),
             "maintenance": MaintenancePage(self),
@@ -1809,9 +2469,11 @@ class MainWindow(Adw.ApplicationWindow):
         for key, title, icon in (("overview", _("Overview"), "macpilot-gauge-symbolic"),
                                  ("battery", _("Battery"), "macpilot-battery-symbolic"),
                                  ("thermal", _("Thermals"), "macpilot-thermo-symbolic"),
+                                 ("storage", _("Storage"), "macpilot-disk-symbolic"),
+                                 ("network", _("Network"), "macpilot-network-symbolic"),
                                  ("controls", _("Controls"), "macpilot-sliders-symbolic"),
                                  ("processes", _("Processes"), "macpilot-list-symbolic"),
-                                 ("maintenance", _("Maintenance"), "macpilot-broom-symbolic")):
+                                 ("maintenance", _("Cleanup"), "macpilot-broom-symbolic")):
             self.stack.add_titled_with_icon(self.pages[key].widget, key, title, icon)
         self.stack.connect("notify::visible-child-name", self._on_page)
 
@@ -1845,7 +2507,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_content(tv)
 
         if hasattr(Adw, "Breakpoint"):
-            bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760sp"))
+            bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 1160sp"))
             bp.connect("apply", lambda *_a: (header.set_title_widget(Adw.WindowTitle(title=APP_NAME)),
                                              self.switcher_bar.set_reveal(True)))
             bp.connect("unapply", lambda *_a: (header.set_title_widget(self.switcher),
@@ -1855,8 +2517,12 @@ class MainWindow(Adw.ApplicationWindow):
         self.battery = Battery()
         self.cpu = CpuSampler()
         self.procs = ProcSampler()
+        self.disk = DiskSampler()
+        self.net = NetSampler()
         self.cpu.sample()
         self.procs.sample()
+        self.disk.sample()
+        self.net.sample()
         GLib.timeout_add(400, self._tick_once)
         self._timer = GLib.timeout_add_seconds(TICK_SECONDS, self._tick)
         self.connect("close-request", self._on_close)
@@ -1877,8 +2543,11 @@ class MainWindow(Adw.ApplicationWindow):
         self.toast(t.gettext("Restart MacPilot to switch the language."))
 
     def _on_page(self, *_a):
-        if self.stack.get_visible_child_name() == "maintenance":
+        name = self.stack.get_visible_child_name()
+        if name == "maintenance":
             self.pages["maintenance"].ensure_loaded()
+        elif name in ("storage", "network"):
+            self.pages[name].on_shown()
 
     def _on_close(self, *_a):
         if self._timer:
@@ -1891,7 +2560,7 @@ class MainWindow(Adw.ApplicationWindow):
         return {
             "sys": system_info(), "temps": temps, "fans": fans, "cpu_temp": Hwmon.cpu_temp(temps),
             "cpu": self.cpu.sample(), "mem": memory_info(), "bat": self.battery.snapshot(),
-            "procs": self.procs.sample(),
+            "procs": self.procs.sample(), "disk": self.disk.sample(), "net": self.net.sample(),
         }
 
     def _tick_once(self):
@@ -1900,7 +2569,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _tick(self):
         d = self.collect()
-        for key in ("overview", "battery", "thermal", "controls", "processes"):
+        for key in ("overview", "battery", "thermal", "storage", "network", "controls", "processes"):
             try:
                 self.pages[key].update(d)
             except Exception as exc:  # noqa: BLE001 – eine kaputte Seite soll nicht alles stoppen
@@ -2012,6 +2681,20 @@ def diagnose():
     print(_("Package manager:     {name}").format(name=backend.name if backend else nf))
     print(_("Flatpak:             {state}").format(state=_("yes") if Flatpak.available() else _("no")))
     print(_("Apple hardware:      {state}").format(state=_("yes") if is_apple_hardware() else _("no")))
+    drv = drives()
+    print("\n" + _("udisks2:             {state}").format(
+        state=_("not available") if drv is None else ngettext("{n} drive", "{n} drives", len(drv)).format(n=len(drv))))
+    for dv in drv or []:
+        sm = dv["smart"]
+        health = _("no SMART data") if not sm or not sm["updated"] else (
+            _("SMART: problem") if sm["failing"] else _("SMART: OK"))
+        print(f"  {dv['model'] or '?'}  ({human_bytes(dv['size'])}, {health})")
+    for f in filesystems():
+        print(f"  {f['mount']:<14} {human_bytes(f['free']):>10} / {human_bytes(f['total']):<10} {f['device']} ({f['fstype']})")
+    ni = NetworkInfo()
+    print("\n" + _("NetworkManager:      {state}").format(state=_("yes") if ni.nm_available() else _("no")))
+    for name, kind in NetSampler.interfaces():
+        print(f"  {name:<12} {kind}")
 
 
 def main():
