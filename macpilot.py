@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# MacPilot – Systemzentrale für das MacBook Pro (2015) unter Linux
+# MacPilot – control center for Intel MacBooks (up to 2015) running Linux
 #
-# Native GTK4/libadwaita-App, nur Pakete aus den offiziellen Repos:
-#   sudo pacman -S --needed python python-gobject python-cairo gtk4 libadwaita
+# Native GTK4/libadwaita app, only packages from the official distribution repos.
+# Dependencies per distribution: see README.md or run ./install.sh
 #
-# Aufruf:  macpilot              App starten
-#          macpilot --diagnose   erkannte Sensoren und Geräte im Terminal ausgeben
+# Usage:  macpilot              start the app
+#         macpilot --diagnose   print detected sensors and devices in the terminal
 
+import gettext
 import json
 import math
 import os
@@ -29,7 +30,7 @@ import cairo  # noqa: E402
 
 APP_ID = "de.frankie.MacPilot"
 APP_NAME = "MacPilot"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 SYS = os.environ.get("MACPILOT_SYSFS", "/sys")
 TICK_SECONDS = 2
@@ -38,44 +39,119 @@ APPLE_CYCLE_LIMIT = 1000  # Apple-Richtwert für MacBooks ab 2010
 HERE = os.path.dirname(os.path.realpath(__file__))
 CONFIG_PATH = os.path.join(GLib.get_user_config_dir(), "macpilot", "config.json")
 
+
+# --------------------------------------------------------------------------- Sprache (gettext)
+
+_TRANSLATION = gettext.NullTranslations()
+LANG = "en"
+LOCALE_DIRS = [os.path.join(HERE, "locale"), os.path.join(GLib.get_user_data_dir(), "macpilot", "locale")]
+SUPPORTED_LANGS = ("en", "de")
+
+
+def _(text):
+    return _TRANSLATION.gettext(text)
+
+
+def ngettext(singular, plural, n):
+    return _TRANSLATION.ngettext(singular, plural, n)
+
+
+def N_(text):
+    """Markiert Text zum Übersetzen, ohne ihn sofort zu übersetzen."""
+    return text
+
+
+def system_language():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        value = os.environ.get(var, "")
+        if value and value not in ("C", "POSIX"):
+            return "de" if value.split(":")[0].lower().startswith("de") else "en"
+    return "en"
+
+
+def translation_for(lang):
+    for d in LOCALE_DIRS:
+        if os.path.isfile(os.path.join(d, lang, "LC_MESSAGES", "macpilot.mo")):
+            return gettext.translation("macpilot", localedir=d, languages=[lang])
+    return gettext.NullTranslations()
+
+
+def setup_language(preference):
+    """preference: 'system', 'de' oder 'en'."""
+    global _TRANSLATION, LANG
+    LANG = preference if preference in SUPPORTED_LANGS else system_language()
+    _TRANSLATION = translation_for(LANG) if LANG != "en" else gettext.NullTranslations()
+
+
+def rpm_unit():
+    return _("RPM")
+
+# Intel-MacBooks bis 2015 (Modellkennung → Apple-Bezeichnung)
 MODEL_NAMES = {
-    "MacBookPro11,4": "MacBook Pro (Retina, 15\", Mid 2015)",
-    "MacBookPro11,5": "MacBook Pro (Retina, 15\", Mid 2015, dGPU)",
-    "MacBookPro12,1": "MacBook Pro (Retina, 13\", Early 2015)",
+    "MacBookPro5,1": "MacBook Pro (15\", Late 2008)",
+    "MacBookPro5,2": "MacBook Pro (17\", Early/Mid 2009)",
+    "MacBookPro5,3": "MacBook Pro (15\", Mid 2009)",
+    "MacBookPro5,4": "MacBook Pro (15\", 2.53 GHz, Mid 2009)",
+    "MacBookPro5,5": "MacBook Pro (13\", Mid 2009)",
+    "MacBookPro6,1": "MacBook Pro (17\", Mid 2010)",
+    "MacBookPro6,2": "MacBook Pro (15\", Mid 2010)",
+    "MacBookPro7,1": "MacBook Pro (13\", Mid 2010)",
+    "MacBookPro8,1": "MacBook Pro (13\", 2011)",
+    "MacBookPro8,2": "MacBook Pro (15\", 2011)",
+    "MacBookPro8,3": "MacBook Pro (17\", 2011)",
+    "MacBookPro9,1": "MacBook Pro (15\", Mid 2012)",
+    "MacBookPro9,2": "MacBook Pro (13\", Mid 2012)",
+    "MacBookPro10,1": "MacBook Pro (Retina, 15\", Mid 2012/Early 2013)",
+    "MacBookPro10,2": "MacBook Pro (Retina, 13\", Late 2012/Early 2013)",
     "MacBookPro11,1": "MacBook Pro (Retina, 13\", 2013/2014)",
     "MacBookPro11,2": "MacBook Pro (Retina, 15\", 2013/2014)",
     "MacBookPro11,3": "MacBook Pro (Retina, 15\", 2013/2014, dGPU)",
+    "MacBookPro11,4": "MacBook Pro (Retina, 15\", Mid 2015)",
+    "MacBookPro11,5": "MacBook Pro (Retina, 15\", Mid 2015, dGPU)",
+    "MacBookPro12,1": "MacBook Pro (Retina, 13\", Early 2015)",
+    "MacBookAir3,1": "MacBook Air (11\", Late 2010)",
+    "MacBookAir3,2": "MacBook Air (13\", Late 2010)",
+    "MacBookAir4,1": "MacBook Air (11\", Mid 2011)",
+    "MacBookAir4,2": "MacBook Air (13\", Mid 2011)",
+    "MacBookAir5,1": "MacBook Air (11\", Mid 2012)",
+    "MacBookAir5,2": "MacBook Air (13\", Mid 2012)",
+    "MacBookAir6,1": "MacBook Air (11\", 2013/2014)",
+    "MacBookAir6,2": "MacBook Air (13\", 2013/2014)",
+    "MacBookAir7,1": "MacBook Air (11\", Early 2015)",
     "MacBookAir7,2": "MacBook Air (13\", 2015/2017)",
+    "MacBook7,1": "MacBook (13\", Mid 2010)",
+    "MacBook8,1": "MacBook (Retina, 12\", Early 2015)",
 }
 
 # Bekannte SMC-Schlüssel (applesmc). Bedeutungen sind Näherungen aus der Community.
 SMC_LABELS = {
-    "TA0P": "Umgebungsluft", "Ta0P": "Umgebungsluft", "TA0V": "Umgebungsluft",
-    "TB0T": "Akku", "TB1T": "Akku, Sensor 1", "TB2T": "Akku, Sensor 2", "TB3T": "Akku, Sensor 3",
-    "TC0P": "CPU-Umgebung", "TC0E": "CPU (virtuell)", "TC0F": "CPU (gefiltert)",
-    "TC0D": "CPU-Die", "TC0H": "CPU-Kühlkörper",
-    "TC1C": "CPU-Kern 1", "TC2C": "CPU-Kern 2", "TC3C": "CPU-Kern 3", "TC4C": "CPU-Kern 4",
-    "TCGC": "Intel-Grafik (PECI)", "TCSA": "System Agent (PECI)", "TCXC": "CPU (PECI)",
-    "TG0P": "GPU-Umgebung", "TG0D": "GPU-Die", "TG0H": "GPU-Kühlkörper", "TG1D": "GPU-Die 2",
-    "TH0A": "SSD, Sensor A", "TH0B": "SSD, Sensor B", "TH0C": "SSD, Sensor C",
-    "TH0F": "SSD", "TH0P": "SSD-Umgebung", "TH0V": "SSD",
-    "TM0P": "Arbeitsspeicher-Umgebung", "TM0S": "Arbeitsspeicher",
-    "TPCD": "Plattform-Controller (PCH)", "TP0P": "PCH-Umgebung",
-    "Ts0P": "Handballenauflage", "Ts1P": "Handballenauflage 2",
-    "Ts0S": "Gehäuseunterseite", "Ts1S": "Gehäuseunterseite 2",
-    "TW0P": "WLAN-Modul", "Tm0P": "Hauptplatine", "TI0P": "Thunderbolt", "TI1P": "Thunderbolt 2",
-    "Th1H": "Heatpipe 1", "Th2H": "Heatpipe 2", "TL0P": "Display", "TL1P": "Display 2",
+    "TA0P": N_("Ambient air"), "Ta0P": N_("Ambient air"), "TA0V": N_("Ambient air"),
+    "TB0T": N_("Battery"), "TB1T": N_("Battery, sensor 1"), "TB2T": N_("Battery, sensor 2"),
+    "TB3T": N_("Battery, sensor 3"),
+    "TC0P": N_("CPU proximity"), "TC0E": N_("CPU (virtual)"), "TC0F": N_("CPU (filtered)"),
+    "TC0D": N_("CPU die"), "TC0H": N_("CPU heatsink"),
+    "TC1C": N_("CPU core 1"), "TC2C": N_("CPU core 2"), "TC3C": N_("CPU core 3"), "TC4C": N_("CPU core 4"),
+    "TCGC": N_("Intel graphics (PECI)"), "TCSA": N_("System agent (PECI)"), "TCXC": N_("CPU (PECI)"),
+    "TG0P": N_("GPU proximity"), "TG0D": N_("GPU die"), "TG0H": N_("GPU heatsink"), "TG1D": N_("GPU die 2"),
+    "TH0A": N_("SSD, sensor A"), "TH0B": N_("SSD, sensor B"), "TH0C": N_("SSD, sensor C"),
+    "TH0F": N_("SSD"), "TH0P": N_("SSD proximity"), "TH0V": N_("SSD"),
+    "TM0P": N_("Memory proximity"), "TM0S": N_("Memory"),
+    "TPCD": N_("Platform controller (PCH)"), "TP0P": N_("PCH proximity"),
+    "Ts0P": N_("Palm rest"), "Ts1P": N_("Palm rest 2"),
+    "Ts0S": N_("Case bottom"), "Ts1S": N_("Case bottom 2"),
+    "TW0P": N_("Wi-Fi module"), "Tm0P": N_("Logic board"), "TI0P": N_("Thunderbolt"), "TI1P": N_("Thunderbolt 2"),
+    "Th1H": N_("Heat pipe 1"), "Th2H": N_("Heat pipe 2"), "TL0P": N_("Display"), "TL1P": N_("Display 2"),
 }
 
-STATUS_DE = {
-    "Charging": "Wird geladen",
-    "Discharging": "Entlädt",
-    "Full": "Voll geladen",
-    "Not charging": "Lädt nicht (am Netzteil)",
-    "Unknown": "Unbekannt",
+STATUS_NAMES = {
+    "Charging": N_("Charging"),
+    "Discharging": N_("Discharging"),
+    "Full": N_("Fully charged"),
+    "Not charging": N_("Not charging (on power adapter)"),
+    "Unknown": N_("Unknown"),
 }
 
-PROFILE_DE = {"power-saver": "Sparen", "balanced": "Ausgewogen", "performance": "Leistung"}
+PROFILE_NAMES = {"power-saver": N_("Power Saver"), "balanced": N_("Balanced"), "performance": N_("Performance")}
 
 
 # --------------------------------------------------------------------------- Helfer
@@ -96,8 +172,11 @@ def read_int(path, default=None):
 
 
 def num(x, digits=1):
-    """Zahl im deutschen Format."""
-    return f"{x:,.{digits}f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+    """Zahl im Format der Oberflächensprache (1.234,5 bzw. 1,234.5)."""
+    text = f"{x:,.{digits}f}"
+    if LANG == "de":
+        text = text.replace(",", "\u202f").replace(".", ",").replace("\u202f", ".")
+    return text
 
 
 def human_bytes(n):
@@ -113,10 +192,10 @@ def human_duration(seconds):
     h, rest = divmod(rest, 3600)
     m = rest // 60
     if d:
-        return f"{d} {'Tag' if d == 1 else 'Tage'}, {h} Std."
+        return ngettext("{d} day, {h} h", "{d} days, {h} h", d).format(d=d, h=h)
     if h:
-        return f"{h} Std. {m:02d} Min."
-    return f"{m} Min."
+        return _("{h} h {m} min").format(h=h, m=f"{m:02d}")
+    return _("{m} min").format(m=m)
 
 
 def dir_size(path):
@@ -142,7 +221,7 @@ def run_in_thread(func, callback):
 
 
 def load_config():
-    defaults = {"heat_warning": True, "heat_threshold": 90}
+    defaults = {"heat_warning": True, "heat_threshold": 90, "language": "system"}
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
             defaults.update(json.load(f))
@@ -188,7 +267,8 @@ class Battery:
         if not self.path:
             return s
         s["status_raw"] = read(os.path.join(self.path, "status"), "Unknown")
-        s["status"] = STATUS_DE.get(s["status_raw"], s["status_raw"])
+        raw = s["status_raw"]
+        s["status"] = _(STATUS_NAMES[raw]) if raw in STATUS_NAMES else raw
         s["capacity"] = self._val("capacity")
         s["cycles"] = self._val("cycle_count")
         s["manufacturer"] = read(os.path.join(self.path, "manufacturer"), "")
@@ -273,24 +353,26 @@ class Hwmon:
     def pretty_temp(t):
         chip, label = t["chip"], t["label"]
         if chip == "applesmc":
-            return SMC_LABELS.get(label, "SMC-Sensor"), label
+            return (_(SMC_LABELS[label]) if label in SMC_LABELS else _("SMC sensor")), label
         if chip == "coretemp":
             if label.startswith("Package"):
-                return "CPU-Paket", "coretemp"
+                return _("CPU package"), "coretemp"
             m = re.match(r"Core (\d+)", label)
-            return (f"CPU-Kern {int(m.group(1)) + 1}" if m else label or "CPU"), "coretemp"
-        names = {"nvme": "NVMe-SSD", "acpitz": "ACPI-Zone", "amdgpu": "AMD-Grafik", "radeon": "AMD-Grafik",
-                 "pch_wildcat_point": "Plattform-Controller", "iwlwifi_1": "WLAN", "BAT0": "Akku"}
-        return (f"{names.get(chip, chip)}{' · ' + label if label else ''}"), chip
+            return (_("CPU core {n}").format(n=int(m.group(1)) + 1) if m else label or "CPU"), "coretemp"
+        names = {"nvme": N_("NVMe SSD"), "acpitz": N_("ACPI zone"), "amdgpu": N_("AMD graphics"),
+                 "radeon": N_("AMD graphics"), "pch_wildcat_point": N_("Platform controller"),
+                 "iwlwifi_1": N_("Wi-Fi"), "BAT0": N_("Battery")}
+        name = _(names[chip]) if chip in names else chip
+        return (f"{name}{' · ' + label if label else ''}"), chip
 
     @staticmethod
     def pretty_fan(f, index, count):
         label = f["label"].lower()
         if "left" in label:
-            return "Lüfter links"
+            return _("Left fan")
         if "right" in label:
-            return "Lüfter rechts"
-        return "Lüfter" if count == 1 else f"Lüfter {index + 1}"
+            return _("Right fan")
+        return _("Fan") if count == 1 else _("Fan {n}").format(n=index + 1)
 
     @staticmethod
     def cpu_temp(temps):
@@ -341,7 +423,7 @@ class CpuSampler:
 def memory_info():
     info = {}
     for ln in (read("/proc/meminfo", "") or "").splitlines():
-        k, _, v = ln.partition(":")
+        k, _sep, v = ln.partition(":")
         try:
             info[k] = int(v.split()[0]) * 1024
         except (IndexError, ValueError):
@@ -512,7 +594,7 @@ class PowerProfiles:
 def system_info():
     osr = {}
     for ln in (read("/etc/os-release", "") or "").splitlines():
-        k, _, v = ln.partition("=")
+        k, _sep, v = ln.partition("=")
         osr[k] = v.strip('"')
     product = read(os.path.join(SYS, "class/dmi/id/product_name"), "") or ""
     up = read("/proc/uptime", "0").split()[0]
@@ -520,7 +602,7 @@ def system_info():
         "distro": osr.get("PRETTY_NAME", "Linux"),
         "kernel": os.uname().release,
         "product": product,
-        "model": MODEL_NAMES.get(product, product or "Unbekanntes Gerät"),
+        "model": MODEL_NAMES.get(product, product or _("Unknown device")),
         "uptime": float(up),
     }
 
@@ -693,6 +775,210 @@ def scrolled_clamp(child, max_size=1040):
     return Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
 
 
+# --------------------------------------------------------------------------- Paketverwaltung
+
+def _run_capture(argv, timeout=60):
+    """Befehl mit LC_ALL=C ausführen, Ausgabe als Text (oder None, wenn er fehlt)."""
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout
+
+
+class PackageBackend:
+    """Gemeinsame Schnittstelle für pacman, apt und dnf."""
+    name = None
+    cache_dirs = ()
+    remove_command = ""
+    orphan_warning = None
+
+    @staticmethod
+    def detect():
+        for cls in (PacmanBackend, AptBackend, DnfBackend):
+            if shutil.which(cls.name):
+                return cls()
+        return None
+
+    def cache_dir(self):
+        for d in self.cache_dirs:
+            if os.path.isdir(d):
+                return d
+        return None
+
+    def cache_files(self, d):
+        return 0
+
+    def clean_action(self):
+        """(argv, button label, success message) oder None."""
+        return None
+
+    def clean2_action(self):
+        """(title, subtitle, argv, button label, success message) oder None."""
+        return None
+
+    def clean_missing_hint(self):
+        return None
+
+    def orphans(self):
+        return []
+
+
+class PacmanBackend(PackageBackend):
+    name = "pacman"
+    cache_dirs = ("/var/cache/pacman/pkg",)
+    remove_command = "sudo pacman -Rns $(pacman -Qdtq)"
+
+    def cache_files(self, d):
+        return len([f for f in os.listdir(d) if ".pkg.tar" in f and not f.endswith(".sig")])
+
+    def clean_action(self):
+        if not shutil.which("paccache"):
+            return None
+        return (["pkexec", "paccache", "-rk2"], _("Delete old versions"),
+                _("Package cache cleaned, 2 versions per package are kept"))
+
+    def clean2_action(self):
+        if not shutil.which("paccache"):
+            return None
+        return (_("Cache of uninstalled packages"), _("Packages that are no longer installed at all"),
+                ["pkexec", "paccache", "-ruk0"], _("Remove"), _("Cache of uninstalled packages emptied"))
+
+    def clean_missing_hint(self):
+        return None if shutil.which("paccache") else _("Requires pacman-contrib (official repository)")
+
+    def orphans(self):
+        out = _run_capture(["pacman", "-Qdtq"])
+        return None if out is None else [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+
+class AptBackend(PackageBackend):
+    name = "apt-get"
+    cache_dirs = ("/var/cache/apt/archives",)
+    remove_command = "sudo apt autoremove"
+
+    @property
+    def orphan_warning(self):
+        return _("Note: apt autoremove may also remove old kernels. Please check the list carefully.")
+
+    def cache_files(self, d):
+        return len([f for f in os.listdir(d) if f.endswith(".deb")])
+
+    def clean_action(self):
+        return (["pkexec", "apt-get", "clean"], _("Empty"), _("Package cache emptied"))
+
+    def clean2_action(self):
+        return (_("Outdated packages in cache"), _("Package files that can no longer be downloaded"),
+                ["pkexec", "apt-get", "autoclean"], _("Remove"), _("Outdated packages removed from cache"))
+
+    def orphans(self):
+        out = _run_capture(["apt-get", "-s", "autoremove"])
+        if out is None:
+            return None
+        return [ln.split()[1] for ln in out.splitlines() if ln.startswith("Remv ") and len(ln.split()) > 1]
+
+
+class DnfBackend(PackageBackend):
+    name = "dnf"
+    cache_dirs = ("/var/cache/libdnf5", "/var/cache/dnf")
+    remove_command = "sudo dnf autoremove"
+
+    def cache_files(self, d):
+        count = 0
+        for _root, _dirs, files in os.walk(d, onerror=lambda e: None):
+            count += sum(1 for f in files if f.endswith(".rpm"))
+        return count
+
+    def clean_action(self):
+        return (["pkexec", "dnf", "clean", "packages"], _("Empty"), _("Package cache emptied"))
+
+    def orphans(self):
+        out = _run_capture(["dnf", "-C", "-q", "repoquery", "--unneeded", "--queryformat", "%{name}\\n"], timeout=90)
+        if out is None:
+            return None
+        return sorted({ln.strip() for ln in out.splitlines() if ln.strip() and " " not in ln.strip()})
+
+
+class Flatpak:
+    """Ungenutzte Flatpak-Laufzeiten finden und entfernen."""
+
+    @staticmethod
+    def available():
+        return shutil.which("flatpak") is not None
+
+    @staticmethod
+    def parse_unused(output):
+        """Liest die Ref-Liste aus der Ausgabe von `flatpak uninstall --unused` (Antwort „n“)."""
+        refs = []
+        for ln in (output or "").splitlines():
+            if "?" in ln or ln.strip().startswith("ID"):
+                continue
+            for tok in ln.split():
+                ref = tok.split("/")[1] if tok.startswith(("runtime/", "app/")) else tok.split("/")[0]
+                if re.fullmatch(r"[A-Za-z][\w-]*(\.[\w-]+){2,}", ref):
+                    refs.append(ref)
+                    break
+        return refs
+
+    @staticmethod
+    def unused():
+        found = {}
+        for scope in ("--user", "--system"):
+            env = dict(os.environ, LC_ALL="C", LANG="C")
+            try:
+                r = subprocess.run(["flatpak", "uninstall", scope, "--unused"], input="n\n", capture_output=True,
+                                   text=True, env=env, timeout=60)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            found[scope] = Flatpak.parse_unused(r.stdout)
+        return found
+
+
+def os_release():
+    info = {}
+    for ln in (read("/etc/os-release", "") or "").splitlines():
+        k, _sep, v = ln.partition("=")
+        info[k] = v.strip('"')
+    return info
+
+
+def distro_family():
+    info = os_release()
+    ids = (info.get("ID", "") + " " + info.get("ID_LIKE", "")).lower().split()
+    if any(i in ids for i in ("arch", "manjaro", "endeavouros")):
+        return "arch"
+    if any(i in ids for i in ("debian", "ubuntu", "linuxmint", "pop")):
+        return "debian"
+    if any(i in ids for i in ("fedora", "rhel", "centos")):
+        return "fedora"
+    return None
+
+
+def install_command(package):
+    names = {
+        "power-profiles-daemon": {"arch": "power-profiles-daemon", "debian": "power-profiles-daemon",
+                                  "fedora": "tuned-ppd"},
+        "pacman-contrib": {"arch": "pacman-contrib"},
+    }[package]
+    fam = distro_family()
+    pkg = names.get(fam)
+    if not pkg:
+        return package
+    return {"arch": f"sudo pacman -S {pkg}", "debian": f"sudo apt install {pkg}", "fedora": f"sudo dnf install {pkg}"}[fam]
+
+
+def service_active(name):
+    out = _run_capture(["systemctl", "is-active", name], timeout=5)
+    return (out or "").strip() == "active"
+
+
+def is_apple_hardware():
+    product = read(os.path.join(SYS, "class/dmi/id/product_name"), "") or ""
+    vendor = read(os.path.join(SYS, "class/dmi/id/sys_vendor"), "") or ""
+    return "Mac" in product or "Apple" in vendor or os.path.isdir(os.path.join(SYS, "devices/platform/applesmc.768"))
+
+
 # --------------------------------------------------------------------------- Seiten
 
 class OverviewPage:
@@ -706,15 +992,19 @@ class OverviewPage:
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         head.append(self.model_label)
         head.append(self.sub_label)
+        if not is_apple_hardware():
+            head.append(Gtk.Label(label=_("MacPilot is built for Intel MacBooks up to 2015, "
+                                          "some areas stay empty on this device."),
+                                  css_classes=["caption", "dim-label"], xalign=0, wrap=True))
         outer.append(head)
 
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                            max_children_per_line=5, min_children_per_line=2,
                            column_spacing=12, row_spacing=12)
         self.gauges = {}
-        for key, title, unit in (("temp", "CPU-Temperatur", "°C"), ("fan", "Lüfter", "U/min"),
-                                 ("cpu", "CPU-Last", "%"), ("mem", "Arbeitsspeicher", "%"),
-                                 ("bat", "Akku", "%")):
+        for key, title, unit in (("temp", _("CPU temperature"), "°C"), ("fan", _("Fans"), rpm_unit()),
+                                 ("cpu", _("CPU load"), "%"), ("mem", _("Memory"), "%"),
+                                 ("bat", _("Battery"), "%")):
             g = Gauge(unit)
             t = Gtk.Label(label=title, css_classes=["card-title"])
             s = Gtk.Label(label="", css_classes=["caption", "dim-label"], ellipsize=3, max_width_chars=22)
@@ -729,19 +1019,19 @@ class OverviewPage:
         self.load_graph = HistoryGraph(0, 100)
         self.temp_now = Gtk.Label(css_classes=["numeric", "dim-label"], hexpand=True, xalign=1)
         self.load_now = Gtk.Label(css_classes=["numeric", "dim-label"], hexpand=True, xalign=1)
-        for title, graph, now in (("Temperaturverlauf", self.temp_graph, self.temp_now),
-                                  ("Lastverlauf", self.load_graph, self.load_now)):
+        for title, graph, now in ((_("Temperature history"), self.temp_graph, self.temp_now),
+                                  (_("Load history"), self.load_graph, self.load_now)):
             top = Gtk.Box()
             top.append(Gtk.Label(label=title, css_classes=["card-title"], xalign=0))
             top.append(now)
-            foot = Gtk.Label(label="letzte 3 Minuten", css_classes=["caption", "dim-label"], xalign=0)
+            foot = Gtk.Label(label=_("last 3 minutes"), css_classes=["caption", "dim-label"], xalign=0)
             graphs.append(card(top, graph, foot))
         outer.append(graphs)
 
-        self.top_group = Adw.PreferencesGroup(title="Wer heizt gerade?",
-                                              description="Die drei Prozesse mit der höchsten CPU-Last")
+        self.top_group = Adw.PreferencesGroup(title=_("What’s heating up?"),
+                                              description=_("The three processes with the highest CPU load"))
         self.top_rows = []
-        for _ in range(3):
+        for _i in range(3):
             row = info_row("–")
             self.top_rows.append(row)
             self.top_group.add(row)
@@ -752,15 +1042,15 @@ class OverviewPage:
     def update(self, d):
         info = d["sys"]
         self.model_label.set_label(info["model"])
-        self.sub_label.set_label(f"{info['distro']}  ·  Kernel {info['kernel']}  ·  "
-                                 f"läuft seit {human_duration(info['uptime'])}")
+        self.sub_label.set_label(_("{distro}  ·  Kernel {kernel}  ·  up for {uptime}").format(
+            distro=info["distro"], kernel=info["kernel"], uptime=human_duration(info["uptime"])))
 
         t = d["cpu_temp"]
         g, s = self.gauges["temp"]
         g.update(None if t is None else (t - 30) / 70, "–" if t is None else f"{t:.0f}",
                  level_for(t, 70, 82, 92))
-        s.set_label("kein Sensor" if t is None else ("Alles entspannt" if t < 70 else
-                    "Warm" if t < 82 else "Heiß" if t < 92 else "Sehr heiß"))
+        s.set_label(_("no sensor") if t is None else (_("All relaxed") if t < 70 else
+                    _("Warm") if t < 82 else _("Hot") if t < 92 else _("Very hot")))
         self.temp_graph.push(t)
         self.temp_now.set_label("" if t is None else f"{num(t)} °C")
 
@@ -771,24 +1061,26 @@ class OverviewPage:
             lo = min((f["min"] or 0) for f in fans)
             hi = max((f["max"] or 6000) for f in fans)
             frac = (rpm - lo) / (hi - lo) if hi > lo else 0
-            g.update(frac, f"{rpm:,.0f}".replace(",", "."), level_for(frac * 100, 45, 70, 90))
-            s.set_label(f"{len(fans)} Lüfter" + (" · Leerlauf" if frac < 0.08 else ""))
+            g.update(frac, num(rpm, 0), level_for(frac * 100, 45, 70, 90))
+            label = ngettext("{n} fan", "{n} fans", len(fans)).format(n=len(fans))
+            s.set_label(label + (" · " + _("idle") if frac < 0.08 else ""))
         else:
             g.update(None, "–")
-            s.set_label("kein Lüftersensor")
+            s.set_label(_("no fan sensor"))
 
         cpu = d["cpu"]
         g, s = self.gauges["cpu"]
         g.update(cpu["total"] / 100, f"{cpu['total']:.0f}", level_for(cpu["total"], 60, 80, 95))
-        s.set_label(f"{num(cpu['ghz'], 2)} GHz Ø · {len(cpu['cores'])} Threads" if cpu["ghz"]
-                    else f"{len(cpu['cores'])} Threads")
+        threads = _("{n} threads").format(n=len(cpu["cores"]))
+        s.set_label(_("{ghz} GHz avg · {threads}").format(ghz=num(cpu["ghz"], 2), threads=threads)
+                    if cpu["ghz"] else threads)
         self.load_graph.push(cpu["total"])
         self.load_now.set_label(f"{num(cpu['total'])} %")
 
         m = d["mem"]
         g, s = self.gauges["mem"]
         g.update(m["pct"] / 100, f"{m['pct']:.0f}", level_for(m["pct"], 70, 85, 95))
-        s.set_label(f"{human_bytes(m['used'])} von {human_bytes(m['total'])}")
+        s.set_label(_("{used} of {total}").format(used=human_bytes(m["used"]), total=human_bytes(m["total"])))
 
         b = d["bat"]
         g, s = self.gauges["bat"]
@@ -799,12 +1091,12 @@ class OverviewPage:
             s.set_label(b["status"] + extra)
         else:
             g.update(None, "–")
-            s.set_label("Kein Akku gefunden")
+            s.set_label(_("No battery found"))
 
         top = sorted(d["procs"], key=lambda p: p["cpu"], reverse=True)[:3]
         for row, p in zip(self.top_rows, top):
             row.set_title(p["name"])
-            row.set_subtitle(f"PID {p['pid']} · {human_bytes(p['rss'])} RAM")
+            row.set_subtitle(_("PID {pid} · {ram} RAM").format(pid=p["pid"], ram=human_bytes(p["rss"])))
             row.value.set_label(f"{num(p['cpu'])} %")
 
 
@@ -813,42 +1105,43 @@ class BatteryPage:
         page = Adw.PreferencesPage()
         hero = Adw.PreferencesGroup()
         hb = Gtk.Box(spacing=12, homogeneous=True)
-        self.health_g = Gauge("% Gesundheit", size=150, line=13)
-        self.charge_g = Gauge("% geladen", size=150, line=13)
+        self.health_g = Gauge("% " + _("health"), size=150, line=13)
+        self.charge_g = Gauge("% " + _("charged"), size=150, line=13)
         self.health_caption = Gtk.Label(css_classes=["caption", "dim-label"], wrap=True, justify=2)
         self.charge_caption = Gtk.Label(css_classes=["caption", "dim-label"], wrap=True, justify=2)
-        hb.append(card(Gtk.Label(label="Akku-Gesundheit", css_classes=["card-title"]),
+        hb.append(card(Gtk.Label(label=_("Battery health"), css_classes=["card-title"]),
                        self.health_g, self.health_caption))
-        hb.append(card(Gtk.Label(label="Ladestand", css_classes=["card-title"]),
+        hb.append(card(Gtk.Label(label=_("Charge level"), css_classes=["card-title"]),
                        self.charge_g, self.charge_caption))
         hero.add(hb)
         page.add(hero)
 
-        g1 = Adw.PreferencesGroup(title="Zustand")
-        self.r_status = info_row("Status", icon="battery-level-80-symbolic")
-        self.r_ac = info_row("Netzteil")
-        self.r_power = info_row("Leistungsaufnahme")
-        self.r_time = info_row("Restzeit (geschätzt)")
-        self.r_volt = info_row("Spannung")
+        g1 = Adw.PreferencesGroup(title=_("Condition"))
+        self.r_status = info_row(_("Status"), icon="battery-level-80-symbolic")
+        self.r_ac = info_row(_("Power adapter"))
+        self.r_power = info_row(_("Power draw"))
+        self.r_time = info_row(_("Time remaining (estimated)"))
+        self.r_volt = info_row(_("Voltage"))
         for r in (self.r_status, self.r_ac, self.r_power, self.r_time, self.r_volt):
             g1.add(r)
         page.add(g1)
 
-        g2 = Adw.PreferencesGroup(title="Verschleiß",
-                                  description=f"Apple nennt für MacBooks ab 2010 {APPLE_CYCLE_LIMIT} Ladezyklen "
-                                              "als Richtwert, unter etwa 80 % Gesundheit lohnt ein Akkutausch.")
-        self.r_cycles = info_row("Ladezyklen")
-        self.r_now = info_row("Aktuelle Ladung")
-        self.r_full = info_row("Volle Kapazität heute")
-        self.r_design = info_row("Kapazität ab Werk")
+        g2 = Adw.PreferencesGroup(title=_("Wear"),
+                                  description=_("For MacBooks from 2010 on, Apple names {limit} charge cycles as a "
+                                                "guideline. Below about 80 % health a battery replacement is "
+                                                "worth it.").format(limit=APPLE_CYCLE_LIMIT))
+        self.r_cycles = info_row(_("Charge cycles"))
+        self.r_now = info_row(_("Current charge"))
+        self.r_full = info_row(_("Full capacity today"))
+        self.r_design = info_row(_("Design capacity"))
         for r in (self.r_cycles, self.r_now, self.r_full, self.r_design):
             g2.add(r)
         page.add(g2)
 
-        g3 = Adw.PreferencesGroup(title="Hardware")
-        self.r_maker = info_row("Hersteller")
-        self.r_model = info_row("Modell")
-        self.r_tech = info_row("Technologie")
+        g3 = Adw.PreferencesGroup(title=_("Hardware"))
+        self.r_maker = info_row(_("Manufacturer"))
+        self.r_model = info_row(_("Model"))
+        self.r_tech = info_row(_("Technology"))
         for r in (self.r_maker, self.r_model, self.r_tech):
             g3.add(r)
         page.add(g3)
@@ -859,36 +1152,39 @@ class BatteryPage:
         if not b.get("present"):
             self.health_g.update(None, "–")
             self.charge_g.update(None, "–")
-            self.health_caption.set_label("Kein Akku gefunden")
+            self.health_caption.set_label(_("No battery found"))
             return
         h = b.get("health")
         self.health_g.update(None if h is None else h / 100, "–" if h is None else f"{h:.0f}",
                              level_for(100 - (h or 100), 15, 20, 35))
         if h is None:
-            self.health_caption.set_label("Kapazitätswerte nicht verfügbar")
+            self.health_caption.set_label(_("Capacity values not available"))
         elif h >= 80:
-            self.health_caption.set_label("Guter Zustand")
+            self.health_caption.set_label(_("Good condition"))
         elif h >= 65:
-            self.health_caption.set_label("Spürbar gealtert, Tausch empfehlenswert")
+            self.health_caption.set_label(_("Noticeably aged, replacement recommended"))
         else:
-            self.health_caption.set_label("Stark gealtert, Tausch dringend empfohlen")
+            self.health_caption.set_label(_("Heavily aged, replacement strongly recommended"))
         cap = b.get("capacity")
         self.charge_g.update(None if cap is None else cap / 100, "–" if cap is None else f"{cap}",
                              level_for(100 - (cap or 0), 70, 80, 90))
         self.charge_caption.set_label(b["status"])
 
         self.r_status.value.set_label(b["status"])
-        self.r_ac.value.set_label("Angeschlossen" if b["ac_online"] else "Nicht angeschlossen")
+        self.r_ac.value.set_label(_("Connected") if b["ac_online"] else _("Not connected"))
         self.r_power.value.set_label(f"{num(b['power_w'])} W" if b.get("power_w") is not None else "–")
-        self.r_time.value.set_label(
-            (("bis voll: " if b["status_raw"] == "Charging" else "") + human_duration(b["time_left"]))
-            if b.get("time_left") else "–")
+        if b.get("time_left"):
+            dur = human_duration(b["time_left"])
+            self.r_time.value.set_label(_("until full: {time}").format(time=dur)
+                                        if b["status_raw"] == "Charging" else dur)
+        else:
+            self.r_time.value.set_label("–")
         self.r_volt.value.set_label(f"{num(b['voltage'], 2)} V" if b.get("voltage") else "–")
         cyc = b.get("cycles")
         if cyc:
-            self.r_cycles.value.set_label(f"{cyc} von {APPLE_CYCLE_LIMIT}")
+            self.r_cycles.value.set_label(_("{count} of {limit}").format(count=cyc, limit=APPLE_CYCLE_LIMIT))
         else:
-            self.r_cycles.value.set_label("vom Akku nicht gemeldet")
+            self.r_cycles.value.set_label(_("not reported by the battery"))
         for row, key in ((self.r_now, "now_wh"), (self.r_full, "full_wh"), (self.r_design, "design_wh")):
             v = b.get(key)
             row.value.set_label(f"{num(v)} Wh" if v is not None else "–")
@@ -902,19 +1198,19 @@ class ThermalPage:
         self.win = win
         self.page = Adw.PreferencesPage()
         self.fan_group = Adw.PreferencesGroup(
-            title="Lüfter",
-            description="Nur Anzeige. Lüftersteuerung braucht root und übernimmt bei Bedarf der SMC selbst.")
+            title=_("Fans"),
+            description=_("Display only. Fan control needs root, and the SMC takes care of it on its own."))
         self.page.add(self.fan_group)
-        self.temp_group = Adw.PreferencesGroup(title="Temperaturen")
+        self.temp_group = Adw.PreferencesGroup(title=_("Temperatures"))
         self.page.add(self.temp_group)
 
-        warn = Adw.PreferencesGroup(title="Hitzewarnung",
-                                    description="Desktop-Benachrichtigung, solange MacPilot läuft")
-        self.sw_warn = Adw.SwitchRow(title="Bei hoher CPU-Temperatur warnen")
+        warn = Adw.PreferencesGroup(title=_("Heat warning"),
+                                    description=_("Desktop notification while MacPilot is running"))
+        self.sw_warn = Adw.SwitchRow(title=_("Warn at high CPU temperature"))
         self.sw_warn.set_active(win.config["heat_warning"])
         self.sw_warn.connect("notify::active", self._on_warn)
         self.sp_thr = Adw.SpinRow.new_with_range(70, 100, 1)
-        self.sp_thr.set_title("Schwelle in °C")
+        self.sp_thr.set_title(_("Threshold in °C"))
         self.sp_thr.set_value(win.config["heat_threshold"])
         self.sp_thr.connect("notify::value", self._on_thr)
         warn.add(self.sw_warn)
@@ -952,17 +1248,18 @@ class ThermalPage:
                 self.fan_group.add(row)
                 self.fan_rows[f["key"]] = (row, bar, lbl)
             if not fans:
-                row = Adw.ActionRow(title="Keine Lüftersensoren gefunden",
-                                    subtitle="Ist das Kernelmodul applesmc geladen?")
+                row = Adw.ActionRow(title=_("No fan sensors found"),
+                                    subtitle=_("Is the applesmc kernel module loaded?"))
                 self.fan_group.add(row)
                 self.fan_rows["_none"] = (row, None, None)
         for f in fans:
             row, bar, lbl = self.fan_rows[f["key"]]
             lo, hi = f["min"] or 0, f["max"] or 6000
             bar.set_value(max(0, min(1, (f["rpm"] - lo) / (hi - lo))) if hi > lo else 0)
-            lbl.set_label(f"{f['rpm']:,} U/min".replace(",", "."))
+            lbl.set_label(f"{num(f['rpm'], 0)} {rpm_unit()}")
             if f["min"] and f["max"]:
-                row.set_subtitle(f"Bereich {f['min']:,} bis {f['max']:,} U/min".replace(",", "."))
+                row.set_subtitle(_("Range {min} to {max} {unit}").format(
+                    min=num(f["min"], 0), max=num(f["max"], 0), unit=rpm_unit()))
 
         temps = sorted(temps, key=lambda t: (t["chip"] != "coretemp", t["chip"] != "applesmc",
                                              not t["label"].startswith("Package"), Hwmon.pretty_temp(t)[0]))
@@ -985,8 +1282,8 @@ class ThermalPage:
             for c in ("lvl-ok", "lvl-warn", "lvl-hot", "lvl-crit"):
                 lbl.remove_css_class(c)
             lbl.add_css_class("lvl-" + level_for(t["c"], 65, 80, 92))
-        self.temp_group.set_description(f"{len(temps)} Sensoren aktiv" if temps else
-                                        "Keine Temperatursensoren gefunden")
+        self.temp_group.set_description(_("{n} sensors active").format(n=len(temps)) if temps else
+                                        _("No temperature sensors found"))
 
 
 class ControlsPage:
@@ -996,11 +1293,11 @@ class ControlsPage:
         self._last_user = {}
         self._updating = False
 
-        g = Adw.PreferencesGroup(title="Beleuchtung",
-                                 description="Wird über systemd-logind gesetzt, ganz ohne root-Rechte")
+        g = Adw.PreferencesGroup(title=_("Lighting"),
+                                 description=_("Set via systemd-logind, without any root privileges"))
         self.lights = []
-        for title, icon, dev in (("Bildschirm", "display-brightness-symbolic", Backlight.find_display()),
-                                 ("Tastatur", "keyboard-brightness-symbolic", Backlight.find_keyboard())):
+        for title, icon, dev in ((_("Screen"), "display-brightness-symbolic", Backlight.find_display()),
+                                 (_("Keyboard"), "keyboard-brightness-symbolic", Backlight.find_keyboard())):
             row = Adw.ActionRow(title=title)
             row.add_prefix(Gtk.Image(icon_name=icon))
             if dev and dev.max:
@@ -1017,20 +1314,20 @@ class ControlsPage:
                 scale.connect("value-changed", self._on_scale, dev, pct)
                 self.lights.append((dev, scale, pct))
             else:
-                row.set_subtitle("Nicht gefunden")
+                row.set_subtitle(_("Not found"))
             g.add(row)
         page.add(g)
 
-        g2 = Adw.PreferencesGroup(title="Energie")
+        g2 = Adw.PreferencesGroup(title=_("Power"))
         self.pp = PowerProfiles()
         self.pp_buttons = {}
-        row = Adw.ActionRow(title="Energieprofil")
+        row = Adw.ActionRow(title=_("Power profile"))
         row.add_prefix(Gtk.Image(icon_name="power-profile-balanced-symbolic"))
         if self.pp.available and self.pp.profiles():
             box = Gtk.Box(css_classes=["linked"], valign=Gtk.Align.CENTER)
             first = None
             for p in self.pp.profiles():
-                b = Gtk.ToggleButton(label=PROFILE_DE.get(p, p))
+                b = Gtk.ToggleButton(label=_(PROFILE_NAMES[p]) if p in PROFILE_NAMES else p)
                 if first:
                     b.set_group(first)
                 first = first or b
@@ -1039,20 +1336,30 @@ class ControlsPage:
                 self.pp_buttons[p] = b
             row.add_suffix(box)
             row.set_subtitle("power-profiles-daemon")
-            self.pp.proxy.connect("g-properties-changed", lambda *_: self._sync_profile())
+            self.pp.proxy.connect("g-properties-changed", lambda *_a: self._sync_profile())
             self._sync_profile()
         else:
-            row.set_subtitle("power-profiles-daemon läuft nicht (oder TLP ist aktiv)")
+            row.set_subtitle(self._power_hint())
+            row.set_subtitle_selectable(True) if hasattr(row, "set_subtitle_selectable") else None
         g2.add(row)
 
-        self.sw_awake = Adw.SwitchRow(title="Wach bleiben",
-                                      subtitle="Verhindert Bildschirmsperre und Ruhezustand, solange aktiv")
+        self.sw_awake = Adw.SwitchRow(title=_("Stay awake"),
+                                      subtitle=_("Prevents screen lock and suspend while active"))
         self.sw_awake.add_prefix(Gtk.Image(icon_name="macpilot-coffee-symbolic"))
         self.sw_awake.connect("notify::active", self._on_awake)
         self._cookie = 0
         g2.add(self.sw_awake)
         page.add(g2)
         self.widget = page
+
+    @staticmethod
+    def _power_hint():
+        if service_active("tlp"):
+            return _("TLP manages power, so the profiles are hidden here.")
+        if service_active("tuned"):
+            return _("tuned manages power. With tuned-ppd the profiles appear here.")
+        return _("power-profiles-daemon is not running. Install it with: {command}").format(
+            command=install_command("power-profiles-daemon"))
 
     def _on_scale(self, scale, dev, pct):
         pct.set_label(f"{scale.get_value():.0f} %")
@@ -1062,11 +1369,12 @@ class ControlsPage:
         value = round(scale.get_value() / 100 * dev.max)
         if dev.subsystem == "backlight":
             value = max(value, 1)  # nie ganz schwarz
-        dev.set(value, on_error=lambda e: self.win.toast(f"Helligkeit konnte nicht gesetzt werden: {e}"))
+        dev.set(value, on_error=lambda e: self.win.toast(_("Could not set brightness: {error}").format(error=e)))
 
     def _on_profile(self, button, profile):
         if button.get_active() and not self._updating and self.pp.active() != profile:
-            self.pp.set_active(profile, on_error=lambda e: self.win.toast(f"Profilwechsel fehlgeschlagen: {e.message}"))
+            self.pp.set_active(profile, on_error=lambda e: self.win.toast(
+                _("Switching the profile failed: {error}").format(error=e.message)))
 
     def _sync_profile(self):
         self._updating = True
@@ -1079,8 +1387,8 @@ class ControlsPage:
         app = self.win.get_application()
         if sw.get_active() and not self._cookie:
             self._cookie = app.inhibit(self.win, Gtk.ApplicationInhibitFlags.IDLE |
-                                       Gtk.ApplicationInhibitFlags.SUSPEND, "MacPilot: Wach bleiben")
-            self.win.toast("Dein Mac bleibt wach, bis du den Schalter wieder ausschaltest")
+                                       Gtk.ApplicationInhibitFlags.SUSPEND, _("MacPilot: Stay awake"))
+            self.win.toast(_("Your Mac stays awake until you switch this off again"))
         elif not sw.get_active() and self._cookie:
             app.uninhibit(self._cookie)
             self._cookie = 0
@@ -1101,8 +1409,8 @@ class ProcessPage:
         self.win = win
         self.sort = "cpu"
         page = Adw.PreferencesPage()
-        self.group = Adw.PreferencesGroup(title="Prozesse",
-                                          description="CPU-Anteil an der Gesamtleistung aller Kerne")
+        self.group = Adw.PreferencesGroup(title=_("Processes"),
+                                          description=_("CPU share of the total power of all cores"))
         sw = Gtk.Box(css_classes=["linked"], valign=Gtk.Align.CENTER)
         b_cpu = Gtk.ToggleButton(label="CPU", active=True)
         b_mem = Gtk.ToggleButton(label="RAM", group=b_cpu)
@@ -1112,14 +1420,14 @@ class ProcessPage:
         sw.append(b_mem)
         self.group.set_header_suffix(sw)
         self.rows = []
-        for _ in range(self.ROWS):
+        for _i in range(self.ROWS):
             row = Adw.ActionRow(title="–")
             row.set_use_markup(False)
             lbl = value_label()
             lbl.set_width_chars(9)
             lbl.set_xalign(1)
             btn = Gtk.Button(icon_name="macpilot-stop-symbolic", valign=Gtk.Align.CENTER,
-                             css_classes=["flat", "circular"], tooltip_text="Prozess beenden")
+                             css_classes=["flat", "circular"], tooltip_text=_("End process"))
             row.add_suffix(lbl)
             row.add_suffix(btn)
             row.proc = None
@@ -1145,11 +1453,12 @@ class ProcessPage:
             row.proc = p
             row.set_visible(True)
             row.set_title(p["name"])
-            row.set_subtitle(f"PID {p['pid']} · {human_bytes(p['rss'])} RAM"
-                             if self.sort == "cpu" else f"PID {p['pid']} · {num(p['cpu'])} % CPU")
+            row.set_subtitle(_("PID {pid} · {ram} RAM").format(pid=p["pid"], ram=human_bytes(p["rss"]))
+                             if self.sort == "cpu" else
+                             _("PID {pid} · {cpu} % CPU").format(pid=p["pid"], cpu=num(p["cpu"])))
             row.value.set_label(f"{num(p['cpu'])} %" if self.sort == "cpu" else human_bytes(p["rss"]))
             row.btn.set_sensitive(p["own"])
-            row.btn.set_tooltip_text("Prozess beenden" if p["own"] else "Gehört einem anderen Benutzer")
+            row.btn.set_tooltip_text(_("End process") if p["own"] else _("Belongs to another user"))
         for row in self.rows[len(procs):]:
             row.set_visible(False)
 
@@ -1157,15 +1466,15 @@ class ProcessPage:
         p = row.proc
         if not p:
             return
-        heading = f"„{p['name']}“ beenden?"
-        body = f"PID {p['pid']} bekommt ein SIGTERM. Ungespeicherte Daten in diesem Programm können verloren gehen."
+        heading = _("End “{name}”?").format(name=p["name"])
+        body = _("PID {pid} receives a SIGTERM. Unsaved data in this program may be lost.").format(pid=p["pid"])
         dlg_cls = getattr(Adw, "AlertDialog", None)
         if dlg_cls:
             dlg = dlg_cls(heading=heading, body=body)
         else:
             dlg = Adw.MessageDialog(transient_for=self.win, heading=heading, body=body)
-        dlg.add_response("cancel", "Abbrechen")
-        dlg.add_response("kill", "Beenden")
+        dlg.add_response("cancel", _("Cancel"))
+        dlg.add_response("kill", _("End"))
         dlg.set_response_appearance("kill", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_default_response("cancel")
         dlg.set_close_response("cancel")
@@ -1180,60 +1489,81 @@ class ProcessPage:
             return
         try:
             os.kill(p["pid"], signal.SIGTERM)
-            self.win.toast(f"{p['name']} (PID {p['pid']}) wurde beendet")
+            self.win.toast(_("{name} (PID {pid}) has been ended").format(name=p["name"], pid=p["pid"]))
         except ProcessLookupError:
-            self.win.toast("Der Prozess läuft schon nicht mehr")
+            self.win.toast(_("The process is no longer running"))
         except PermissionError:
-            self.win.toast("Keine Berechtigung, der Prozess gehört einem anderen Benutzer")
+            self.win.toast(_("No permission, the process belongs to another user"))
 
 
 class MaintenancePage:
-    PKG_CACHE = "/var/cache/pacman/pkg"
     JOURNAL = "/var/log/journal"
 
     def __init__(self, win):
         self.win = win
+        self.backend = PackageBackend.detect()
         page = Adw.PreferencesPage()
 
-        self.disk_group = Adw.PreferencesGroup(title="Speicherplatz")
+        self.disk_group = Adw.PreferencesGroup(title=_("Storage"))
         refresh = Gtk.Button(icon_name="view-refresh-symbolic", css_classes=["flat"],
-                             tooltip_text="Neu berechnen", valign=Gtk.Align.CENTER)
-        refresh.connect("clicked", lambda *_: self.refresh())
+                             tooltip_text=_("Recalculate"), valign=Gtk.Align.CENTER)
+        refresh.connect("clicked", lambda *_a: self.refresh())
         self.disk_group.set_header_suffix(refresh)
         self.disk_rows = []
         page.add(self.disk_group)
 
-        g = Adw.PreferencesGroup(title="Aufräumen",
-                                 description="Aktionen mit Schild-Symbol fragen über polkit nach deinem Passwort")
-        self.r_cache = self._action_row("Paket-Cache", "macpilot-package-symbolic",
-                                        "Alte Versionen löschen", self._clean_cache)
-        self.r_cache_un = self._action_row("Cache deinstallierter Pakete", "macpilot-package-symbolic",
-                                           "Entfernen", self._clean_cache_uninstalled)
-        self.r_journal = self._action_row("System-Journal", "macpilot-journal-symbolic",
-                                          "Auf 200 MB kürzen", self._vacuum_journal)
-        self.r_thumbs = self._action_row("Vorschaubilder-Cache", "macpilot-image-symbolic",
-                                         "Leeren", self._clear_thumbs, privileged=False)
-        for r in (self.r_cache, self.r_cache_un, self.r_journal, self.r_thumbs):
-            g.add(r)
+        g = Adw.PreferencesGroup(title=_("Clean up"),
+                                 description=_("Actions with a shield icon ask for your password via polkit"))
+        self.r_cache = self.r_cache2 = None
+        if self.backend:
+            clean = self.backend.clean_action()
+            self.r_cache = self._action_row(_("Package cache"), "macpilot-package-symbolic",
+                                            clean[1] if clean else _("Delete old versions"),
+                                            lambda: self._run_backend(self.backend.clean_action(), self.r_cache))
+            g.add(self.r_cache)
+            clean2 = self.backend.clean2_action()
+            if clean2 or isinstance(self.backend, PacmanBackend):
+                title = clean2[0] if clean2 else _("Cache of uninstalled packages")
+                label = clean2[3] if clean2 else _("Remove")
+                self.r_cache2 = self._action_row(title, "macpilot-package-symbolic", label,
+                                                 lambda: self._run_backend2(self.backend.clean2_action(),
+                                                                            self.r_cache2))
+                g.add(self.r_cache2)
+        self.r_journal = self._action_row(_("System journal"), "macpilot-journal-symbolic",
+                                          _("Shrink to 200 MB"), self._vacuum_journal)
+        self.r_thumbs = self._action_row(_("Thumbnail cache"), "macpilot-image-symbolic",
+                                         _("Empty"), self._clear_thumbs, privileged=False)
+        g.add(self.r_journal)
+        g.add(self.r_thumbs)
+        self.r_flatpak = None
+        if Flatpak.available():
+            self.r_flatpak = self._action_row(_("Unused Flatpak runtimes"), "macpilot-package-symbolic",
+                                              _("Remove"), self._clean_flatpak, privileged=False)
+            g.add(self.r_flatpak)
         page.add(g)
 
-        g2 = Adw.PreferencesGroup(title="Verwaiste Pakete",
-                                  description="Als Abhängigkeit installiert, aber von nichts mehr benötigt. "
-                                              "Bitte vor dem Entfernen die Liste prüfen.")
-        self.orphans = Adw.ExpanderRow(title="Wird ermittelt …")
-        self.orphans.add_prefix(Gtk.Image(icon_name="macpilot-package-symbolic"))
-        copy = Gtk.Button(label="Befehl kopieren", valign=Gtk.Align.CENTER, css_classes=["flat"])
-        copy.connect("clicked", self._copy_orphan_cmd)
-        self.orphans.add_suffix(copy)
+        self.orphans = None
+        if self.backend:
+            desc = _("Installed as a dependency, but no longer needed by anything. "
+                     "Please check the list before removing.")
+            if self.backend.orphan_warning:
+                desc += "\n" + self.backend.orphan_warning
+            g2 = Adw.PreferencesGroup(title=_("Orphaned packages"), description=desc)
+            self.orphans = Adw.ExpanderRow(title=_("Checking …"))
+            self.orphans.add_prefix(Gtk.Image(icon_name="macpilot-package-symbolic"))
+            copy = Gtk.Button(label=_("Copy command"), valign=Gtk.Align.CENTER, css_classes=["flat"])
+            copy.connect("clicked", self._copy_orphan_cmd)
+            self.orphans.add_suffix(copy)
+            g2.add(self.orphans)
+            page.add(g2)
         self._orphan_children = []
-        g2.add(self.orphans)
-        page.add(g2)
+        self._flatpak_unused = {}
 
         self.widget = page
         self._loaded = False
 
     def _action_row(self, title, icon, label, cb, privileged=True):
-        row = Adw.ActionRow(title=title, subtitle="Wird berechnet …")
+        row = Adw.ActionRow(title=title, subtitle=_("Calculating …"))
         row.add_prefix(Gtk.Image(icon_name=icon))
         btn = Gtk.Button(valign=Gtk.Align.CENTER, css_classes=["pill-small"])
         content = Gtk.Box(spacing=6)
@@ -1241,7 +1571,7 @@ class MaintenancePage:
             content.append(Gtk.Image(icon_name="macpilot-shield-symbolic"))
         content.append(Gtk.Label(label=label))
         btn.set_child(content)
-        btn.connect("clicked", lambda *_: cb())
+        btn.connect("clicked", lambda *_a: cb())
         row.add_suffix(btn)
         row.btn = btn
         return row
@@ -1253,76 +1583,92 @@ class MaintenancePage:
 
     def refresh(self):
         self._refresh_disks()
-        pacman = shutil.which("pacman") is not None
-        paccache = shutil.which("paccache") is not None
+        backend = self.backend
+        flatpak = self.r_flatpak is not None
 
-        def sizes():
+        def gather():
             out = {}
-            if os.path.isdir(self.PKG_CACHE):
-                files = [f for f in os.listdir(self.PKG_CACHE) if ".pkg.tar" in f and not f.endswith(".sig")]
-                out["cache"] = (dir_size(self.PKG_CACHE), len(files))
+            if backend:
+                d = backend.cache_dir()
+                if d:
+                    out["cache"] = (dir_size(d), backend.cache_files(d))
+                out["orphans"] = backend.orphans()
             out["journal"] = dir_size(self.JOURNAL) if os.path.isdir(self.JOURNAL) else None
             thumbs = os.path.join(GLib.get_user_cache_dir(), "thumbnails")
             out["thumbs"] = dir_size(thumbs) if os.path.isdir(thumbs) else 0
-            out["orphans"] = None
-            if pacman:
-                r = subprocess.run(["pacman", "-Qdtq"], capture_output=True, text=True)
-                out["orphans"] = [ln for ln in r.stdout.splitlines() if ln.strip()]
+            if flatpak:
+                out["flatpak"] = Flatpak.unused()
             return out
 
-        def done(out):
-            if isinstance(out, Exception):
-                self.win.toast(f"Fehler beim Berechnen: {out}")
-                return
+        run_in_thread(gather, self._show)
+
+    def _show(self, out):
+        if isinstance(out, Exception):
+            self.win.toast(_("Error while calculating: {error}").format(error=out))
+            return
+        b = self.backend
+        if b and self.r_cache:
+            hint = b.clean_missing_hint()
             if "cache" in out:
                 size, count = out["cache"]
-                self.r_cache.set_subtitle(f"{human_bytes(size)} in {count} Paketdateien")
-                self.r_cache_un.set_subtitle("Pakete, die gar nicht mehr installiert sind")
+                sub = ngettext("{size} in {n} package file", "{size} in {n} package files", count).format(
+                    size=human_bytes(size), n=count)
+                self.r_cache.set_subtitle(sub + (f" · {hint}" if hint else ""))
             else:
-                self.r_cache.set_subtitle("Kein pacman-Cache gefunden")
-                self.r_cache_un.set_subtitle("Kein pacman-Cache gefunden")
-            if not paccache:
-                hint = "Benötigt pacman-contrib (offizielles Repo)"
-                self.r_cache.set_subtitle(self.r_cache.get_subtitle() + f" · {hint}")
-                self.r_cache_un.set_subtitle(hint)
-            for r in (self.r_cache, self.r_cache_un):
-                r.btn.set_sensitive(paccache and "cache" in out)
-            j = out["journal"]
-            self.r_journal.set_subtitle(f"{human_bytes(j)} Protokolle" if j is not None else "Kein persistentes Journal")
-            self.r_journal.btn.set_sensitive(j is not None and shutil.which("journalctl") is not None)
-            self.r_thumbs.set_subtitle(human_bytes(out["thumbs"]))
-            self.r_thumbs.btn.set_sensitive(out["thumbs"] > 0)
+                self.r_cache.set_subtitle(_("No package cache found"))
+            self.r_cache.btn.set_sensitive(b.clean_action() is not None and "cache" in out)
+            if self.r_cache2:
+                c2 = b.clean2_action()
+                self.r_cache2.set_subtitle(hint if hint else (c2[1] if c2 else ""))
+                if "cache" not in out:
+                    self.r_cache2.set_subtitle(_("No package cache found"))
+                self.r_cache2.btn.set_sensitive(c2 is not None and "cache" in out)
 
+        j = out["journal"]
+        self.r_journal.set_subtitle(_("{size} of logs").format(size=human_bytes(j)) if j is not None
+                                    else _("No persistent journal"))
+        self.r_journal.btn.set_sensitive(j is not None and shutil.which("journalctl") is not None)
+        self.r_thumbs.set_subtitle(human_bytes(out["thumbs"]))
+        self.r_thumbs.btn.set_sensitive(out["thumbs"] > 0)
+
+        if self.r_flatpak is not None:
+            self._flatpak_unused = out.get("flatpak", {})
+            total = sum(len(v) for v in self._flatpak_unused.values())
+            self.r_flatpak.set_subtitle(_("Nothing unused") if total == 0 else
+                                        ngettext("{n} unused runtime or extension",
+                                                 "{n} unused runtimes or extensions", total).format(n=total))
+            self.r_flatpak.btn.set_sensitive(total > 0)
+
+        if self.orphans is not None:
             for ch in self._orphan_children:
                 self.orphans.remove(ch)
             self._orphan_children = []
-            orph = out["orphans"]
+            orph = out.get("orphans")
             if orph is None:
-                self.orphans.set_title("pacman nicht gefunden")
+                self.orphans.set_title(_("Could not determine orphaned packages"))
+                self.orphans.set_subtitle("")
                 self.orphans.set_enable_expansion(False)
             elif not orph:
-                self.orphans.set_title("Keine verwaisten Pakete")
-                self.orphans.set_subtitle("Alles sauber")
+                self.orphans.set_title(_("No orphaned packages"))
+                self.orphans.set_subtitle(_("All clean"))
                 self.orphans.set_enable_expansion(False)
             else:
                 self.orphans.set_enable_expansion(True)
-                self.orphans.set_title(f"{len(orph)} verwaiste Pakete")
-                self.orphans.set_subtitle("Aufklappen für die Liste")
+                self.orphans.set_title(ngettext("{n} orphaned package", "{n} orphaned packages",
+                                                len(orph)).format(n=len(orph)))
+                self.orphans.set_subtitle(_("Expand to see the list"))
                 for name in orph[:200]:
                     r = Adw.ActionRow(title=name)
                     r.set_use_markup(False)
                     self.orphans.add_row(r)
                     self._orphan_children.append(r)
-            self._orphans = orph or []
-
-        run_in_thread(sizes, done)
 
     def _refresh_disks(self):
         for r in self.disk_rows:
             self.disk_group.remove(r)
         self.disk_rows = []
         seen = set()
-        for title, path in (("System", "/"), ("Persönlicher Ordner", GLib.get_home_dir())):
+        for title, path in ((_("System"), "/"), (_("Home folder"), GLib.get_home_dir())):
             try:
                 st = os.statvfs(path)
                 dev = os.stat(path).st_dev
@@ -1333,7 +1679,8 @@ class MaintenancePage:
             seen.add(dev)
             total, free = st.f_blocks * st.f_frsize, st.f_bavail * st.f_frsize
             used = total - st.f_bfree * st.f_frsize
-            row = Adw.ActionRow(title=title, subtitle=f"{human_bytes(free)} frei von {human_bytes(total)}")
+            row = Adw.ActionRow(title=title, subtitle=_("{free} free of {total}").format(
+                free=human_bytes(free), total=human_bytes(total)))
             row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
             bar = Gtk.LevelBar(min_value=0, max_value=1, value=used / total if total else 0,
                                valign=Gtk.Align.CENTER, width_request=200)
@@ -1348,11 +1695,11 @@ class MaintenancePage:
             self.disk_group.add(row)
             self.disk_rows.append(row)
 
-    def _run(self, argv, ok_msg, btn=None):
+    def _run(self, argv, ok_msg, btn=None, then=None):
         try:
             proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
         except GLib.Error as exc:
-            self.win.toast(f"Start fehlgeschlagen: {exc.message}")
+            self.win.toast(_("Could not start: {error}").format(error=exc.message))
             return
         if btn:
             btn.set_sensitive(False)
@@ -1361,29 +1708,35 @@ class MaintenancePage:
             try:
                 _ok, out, _err = p.communicate_utf8_finish(res)
             except GLib.Error as exc:
-                self.win.toast(f"Fehler: {exc.message}")
+                self.win.toast(_("Error: {error}").format(error=exc.message))
                 return
             code = p.get_exit_status()
             if code == 0:
                 self.win.toast(ok_msg)
             elif code in (126, 127) and argv[0] == "pkexec":
-                self.win.toast("Abgebrochen oder nicht berechtigt")
+                self.win.toast(_("Cancelled or not authorized"))
             else:
-                last = (out or "").strip().splitlines()[-1:] or [f"Exit-Code {code}"]
-                self.win.toast(f"Fehlgeschlagen: {last[0]}")
-            self.refresh()
+                last = (out or "").strip().splitlines()[-1:] or [_("Exit code {code}").format(code=code)]
+                self.win.toast(_("Failed: {error}").format(error=last[0]))
+            if then:
+                then()
+            else:
+                self.refresh()
 
         proc.communicate_utf8_async(None, None, done)
 
-    def _clean_cache(self):
-        self._run(["pkexec", "paccache", "-rk2"], "Paket-Cache aufgeräumt, je Paket bleiben 2 Versionen",
-                  self.r_cache.btn)
+    def _run_backend(self, action, row):
+        if action:
+            argv, _label, ok = action
+            self._run(argv, ok, row.btn)
 
-    def _clean_cache_uninstalled(self):
-        self._run(["pkexec", "paccache", "-ruk0"], "Cache deinstallierter Pakete geleert", self.r_cache_un.btn)
+    def _run_backend2(self, action, row):
+        if action:
+            _title, _sub, argv, _label, ok = action
+            self._run(argv, ok, row.btn)
 
     def _vacuum_journal(self):
-        self._run(["pkexec", "journalctl", "--vacuum-size=200M"], "Journal auf 200 MB gekürzt",
+        self._run(["pkexec", "journalctl", "--vacuum-size=200M"], _("Journal shrunk to 200 MB"),
                   self.r_journal.btn)
 
     def _clear_thumbs(self):
@@ -1393,13 +1746,28 @@ class MaintenancePage:
             shutil.rmtree(path, ignore_errors=True)
             return True
 
-        run_in_thread(work, lambda _r: (self.win.toast("Vorschaubilder gelöscht, sie entstehen bei Bedarf neu"),
+        run_in_thread(work, lambda _r: (self.win.toast(_("Thumbnails deleted, they are recreated when needed")),
                                         self.refresh()))
 
+    def _clean_flatpak(self):
+        scopes = [s for s, refs in self._flatpak_unused.items() if refs]
+        if not scopes:
+            return
+        self.r_flatpak.btn.set_sensitive(False)
+        msg = _("Unused Flatpak runtimes removed")
+
+        def next_scope(i=0):
+            if i >= len(scopes):
+                self.refresh()
+                return
+            self._run(["flatpak", "uninstall", scopes[i], "--unused", "-y", "--noninteractive"], msg,
+                      then=lambda: next_scope(i + 1))
+        next_scope()
+
     def _copy_orphan_cmd(self, _btn):
-        cmd = "sudo pacman -Rns $(pacman -Qdtq)"
+        cmd = self.backend.remove_command
         Gdk.Display.get_default().get_clipboard().set(cmd)
-        self.win.toast(f"Kopiert: {cmd}")
+        self.win.toast(_("Copied: {command}").format(command=cmd))
 
 
 # --------------------------------------------------------------------------- Fenster & App
@@ -1438,12 +1806,12 @@ class MainWindow(Adw.ApplicationWindow):
             "processes": ProcessPage(self),
             "maintenance": MaintenancePage(self),
         }
-        for key, title, icon in (("overview", "Übersicht", "macpilot-gauge-symbolic"),
-                                 ("battery", "Akku", "macpilot-battery-symbolic"),
-                                 ("thermal", "Thermik", "macpilot-thermo-symbolic"),
-                                 ("controls", "Steuerung", "macpilot-sliders-symbolic"),
-                                 ("processes", "Prozesse", "macpilot-list-symbolic"),
-                                 ("maintenance", "Wartung", "macpilot-broom-symbolic")):
+        for key, title, icon in (("overview", _("Overview"), "macpilot-gauge-symbolic"),
+                                 ("battery", _("Battery"), "macpilot-battery-symbolic"),
+                                 ("thermal", _("Thermals"), "macpilot-thermo-symbolic"),
+                                 ("controls", _("Controls"), "macpilot-sliders-symbolic"),
+                                 ("processes", _("Processes"), "macpilot-list-symbolic"),
+                                 ("maintenance", _("Maintenance"), "macpilot-broom-symbolic")):
             self.stack.add_titled_with_icon(self.pages[key].widget, key, title, icon)
         self.stack.connect("notify::visible-child-name", self._on_page)
 
@@ -1451,11 +1819,23 @@ class MainWindow(Adw.ApplicationWindow):
         self.switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
         header.set_title_widget(self.switcher)
         menu = Gio.Menu()
-        menu.append("Über MacPilot", "app.about")
-        menu.append("Beenden", "app.quit")
+        langs = Gio.Menu()
+        langs.append(_("System Default"), "win.language::system")
+        langs.append("Deutsch", "win.language::de")
+        langs.append("English", "win.language::en")
+        menu.append_submenu(_("Language"), langs)
+        sec = Gio.Menu()
+        sec.append(_("About MacPilot"), "app.about")
+        sec.append(_("Quit"), "app.quit")
+        menu.append_section(None, sec)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
-                                       tooltip_text="Hauptmenü", primary=True))
+                                       tooltip_text=_("Main Menu"), primary=True))
         self.header = header
+
+        act = Gio.SimpleAction.new_stateful("language", GLib.VariantType.new("s"),
+                                            GLib.Variant("s", self.config.get("language", "system")))
+        act.connect("change-state", self._on_language)
+        self.add_action(act)
 
         self.switcher_bar = Adw.ViewSwitcherBar(stack=self.stack)
         tv = Adw.ToolbarView()
@@ -1466,10 +1846,10 @@ class MainWindow(Adw.ApplicationWindow):
 
         if hasattr(Adw, "Breakpoint"):
             bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 760sp"))
-            bp.connect("apply", lambda *_: (header.set_title_widget(Adw.WindowTitle(title=APP_NAME)),
-                                            self.switcher_bar.set_reveal(True)))
-            bp.connect("unapply", lambda *_: (header.set_title_widget(self.switcher),
-                                              self.switcher_bar.set_reveal(False)))
+            bp.connect("apply", lambda *_a: (header.set_title_widget(Adw.WindowTitle(title=APP_NAME)),
+                                             self.switcher_bar.set_reveal(True)))
+            bp.connect("unapply", lambda *_a: (header.set_title_widget(self.switcher),
+                                               self.switcher_bar.set_reveal(False)))
             self.add_breakpoint(bp)
 
         self.battery = Battery()
@@ -1485,11 +1865,22 @@ class MainWindow(Adw.ApplicationWindow):
         t = Adw.Toast(title=GLib.markup_escape_text(text), timeout=4)
         self.toasts.add_toast(t)
 
-    def _on_page(self, *_):
+    def _on_language(self, act, value):
+        lang = value.get_string()
+        if lang == self.config.get("language", "system"):
+            return
+        act.set_state(value)
+        self.config["language"] = lang
+        save_config(self.config)
+        target = lang if lang in SUPPORTED_LANGS else system_language()
+        t = translation_for(target) if target != "en" else gettext.NullTranslations()
+        self.toast(t.gettext("Restart MacPilot to switch the language."))
+
+    def _on_page(self, *_a):
         if self.stack.get_visible_child_name() == "maintenance":
             self.pages["maintenance"].ensure_loaded()
 
-    def _on_close(self, *_):
+    def _on_close(self, *_a):
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
@@ -1513,7 +1904,7 @@ class MainWindow(Adw.ApplicationWindow):
             try:
                 self.pages[key].update(d)
             except Exception as exc:  # noqa: BLE001 – eine kaputte Seite soll nicht alles stoppen
-                print(f"[MacPilot] Fehler auf Seite {key}: {exc!r}", file=sys.stderr)
+                print(f"[MacPilot] error on page {key}: {exc!r}", file=sys.stderr)
         self._heat_check(d["cpu_temp"])
         return True
 
@@ -1524,8 +1915,8 @@ class MainWindow(Adw.ApplicationWindow):
         if time.monotonic() - self._last_heat_note < 300:
             return
         self._last_heat_note = time.monotonic()
-        n = Gio.Notification.new(f"CPU bei {t:.0f} °C")
-        n.set_body("Dein MacBook wird gerade sehr heiß. Ein Blick in die Prozessliste zeigt, wer schuld ist.")
+        n = Gio.Notification.new(_("CPU at {temp} °C").format(temp=f"{t:.0f}"))
+        n.set_body(_("Your MacBook is getting very hot right now. A look at the process list shows who is to blame."))
         n.set_priority(Gio.NotificationPriority.HIGH)
         n.set_default_action("app.show-processes")
         self.get_application().send_notification("macpilot-heat", n)
@@ -1537,7 +1928,7 @@ class MacPilotApp(Adw.Application):
                          if hasattr(Gio.ApplicationFlags, "DEFAULT_FLAGS") else Gio.ApplicationFlags.FLAGS_NONE)
         GLib.set_application_name(APP_NAME)
         self.win = None
-        for name, cb, accels in (("quit", lambda *_: self.quit(), ["<primary>q"]),
+        for name, cb, accels in (("quit", lambda *_a: self.quit(), ["<primary>q"]),
                                  ("about", self._about, []),
                                  ("show-processes", self._show_processes, [])):
             act = Gio.SimpleAction.new(name, None)
@@ -1565,15 +1956,17 @@ class MacPilotApp(Adw.Application):
             self.win = MainWindow(self)
         self.win.present()
 
-    def _show_processes(self, *_):
+    def _show_processes(self, *_a):
         self.activate()
         self.win.stack.set_visible_child_name("processes")
 
-    def _about(self, *_):
+    def _about(self, *_a):
         kw = dict(application_name=APP_NAME, application_icon=APP_ID, version=VERSION,
                   developer_name="Frankie & Claudia",
-                  comments="Systemzentrale für dein MacBook Pro unter Linux: Akku, Thermik, Lüfter, "
-                           "Helligkeit, Energieprofile, Prozesse und Systempflege.",
+                  comments=_("Control center for your Intel MacBook under Linux: battery, thermals, fans, "
+                             "brightness, power profiles, processes and system maintenance."),
+                  website="https://github.com/netlusche/MacPilot",
+                  translator_credits=_("translator-credits"),
                   license_type=Gtk.License.MIT_X11)
         if hasattr(Adw, "AboutDialog"):
             Adw.AboutDialog(**kw).present(self.win)
@@ -1582,35 +1975,47 @@ class MacPilotApp(Adw.Application):
 
 
 def diagnose():
-    print(f"{APP_NAME} {VERSION} – Diagnose (sysfs: {SYS})\n")
+    print(_("{app} {version} – diagnostics (sysfs: {sys})").format(app=APP_NAME, version=VERSION, sys=SYS) + "\n")
     info = system_info()
-    print(f"Gerät:   {info['model']}  [{info['product']}]")
-    print(f"System:  {info['distro']}, Kernel {info['kernel']}")
+    nf = _("not found")
+    print(_("Device:   {model}  [{product}]").format(model=info["model"], product=info["product"]))
+    print(_("System:   {distro}, kernel {kernel}").format(distro=info["distro"], kernel=info["kernel"]))
+    print(_("Language: {lang}").format(lang=LANG))
     print(f"libadwaita {Adw.get_major_version()}.{Adw.get_minor_version()}, "
           f"GTK {Gtk.get_major_version()}.{Gtk.get_minor_version()}\n")
     b = Battery()
-    print(f"Akku:    {b.path or 'nicht gefunden'}")
+    print(_("Battery:  {path}").format(path=b.path or nf))
     if b.path:
         s = b.snapshot()
-        print(f"         {s.get('capacity')} %, {s.get('status')}, Gesundheit "
-              f"{s['health']:.1f} %, Zyklen {s.get('cycles')}" if s.get("health") else f"         {s}")
+        if s.get("health"):
+            print("          " + _("{capacity} %, {status}, health {health} %, cycles {cycles}").format(
+                capacity=s.get("capacity"), status=s.get("status"), health=num(s["health"]), cycles=s.get("cycles")))
     temps, fans = Hwmon.scan()
-    print(f"\nTemperatursensoren: {len(temps)}")
+    print("\n" + _("Temperature sensors: {n}").format(n=len(temps)))
     for t in temps:
         title, sub = Hwmon.pretty_temp(t)
         print(f"  {t['c']:6.1f} °C  {title} ({sub})")
-    print(f"\nLüfter: {len(fans)}")
+    print("\n" + _("Fans: {n}").format(n=len(fans)))
     for i, f in enumerate(fans):
-        print(f"  {f['rpm']:5d} U/min  {Hwmon.pretty_fan(f, i, len(fans))}  (min {f['min']}, max {f['max']})")
+        print(f"  {f['rpm']:5d} {rpm_unit()}  {Hwmon.pretty_fan(f, i, len(fans))}  (min {f['min']}, max {f['max']})")
     d, k = Backlight.find_display(), Backlight.find_keyboard()
-    print(f"\nBildschirm-Backlight: {d.path if d else 'nicht gefunden'}")
-    print(f"Tastatur-Backlight:   {k.path if k else 'nicht gefunden'}")
+    print("\n" + _("Display backlight:  {path}").format(path=d.path if d else nf))
+    print(_("Keyboard backlight: {path}").format(path=k.path if k else nf))
     pp = PowerProfiles()
-    print(f"Energieprofile:       {pp.profiles() if pp.available else 'power-profiles-daemon nicht erreichbar'}"
-          f"{'  aktiv: ' + str(pp.active()) if pp.available else ''}")
+    if pp.available:
+        print(_("Power profiles:     {profiles}, active: {active}").format(profiles=", ".join(pp.profiles()),
+                                                                          active=pp.active()))
+    else:
+        print(_("Power profiles:     {hint}").format(hint=ControlsPage._power_hint()))
+    backend = PackageBackend.detect()
+    print("\n" + _("Distribution family: {family}").format(family=distro_family() or "–"))
+    print(_("Package manager:     {name}").format(name=backend.name if backend else nf))
+    print(_("Flatpak:             {state}").format(state=_("yes") if Flatpak.available() else _("no")))
+    print(_("Apple hardware:      {state}").format(state=_("yes") if is_apple_hardware() else _("no")))
 
 
 def main():
+    setup_language(load_config().get("language", "system"))
     if "--diagnose" in sys.argv:
         diagnose()
         return 0
