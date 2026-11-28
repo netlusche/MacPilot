@@ -1,0 +1,1073 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: MacPilot 1.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/netlusche/MacPilot/issues\n"
+"POT-Creation-Date: 2026-11-28 01:01+0100\n"
+"PO-Revision-Date: 2026-11-28 01:10+0100\n"
+"Last-Translator: Claudia\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: macpilot.py:87
+msgid "RPM"
+msgstr "U/min"
+
+#: macpilot.py:128
+msgid "Ambient air"
+msgstr "Umgebungsluft"
+
+#: macpilot.py:129 macpilot.py:364 macpilot.py:1007 macpilot.py:1810
+msgid "Battery"
+msgstr "Akku"
+
+#: macpilot.py:129
+msgid "Battery, sensor 1"
+msgstr "Akku, Sensor 1"
+
+#: macpilot.py:129
+msgid "Battery, sensor 2"
+msgstr "Akku, Sensor 2"
+
+#: macpilot.py:130
+msgid "Battery, sensor 3"
+msgstr "Akku, Sensor 3"
+
+#: macpilot.py:131
+msgid "CPU proximity"
+msgstr "CPU-Umgebung"
+
+#: macpilot.py:131
+msgid "CPU (virtual)"
+msgstr "CPU (virtuell)"
+
+#: macpilot.py:131
+msgid "CPU (filtered)"
+msgstr "CPU (gefiltert)"
+
+#: macpilot.py:132
+msgid "CPU die"
+msgstr "CPU-Die"
+
+#: macpilot.py:132
+msgid "CPU heatsink"
+msgstr "CPU-Kühlkörper"
+
+#: macpilot.py:133
+msgid "CPU core 1"
+msgstr "CPU-Kern 1"
+
+#: macpilot.py:133
+msgid "CPU core 2"
+msgstr "CPU-Kern 2"
+
+#: macpilot.py:133
+msgid "CPU core 3"
+msgstr "CPU-Kern 3"
+
+#: macpilot.py:133
+msgid "CPU core 4"
+msgstr "CPU-Kern 4"
+
+#: macpilot.py:134
+msgid "Intel graphics (PECI)"
+msgstr "Intel-Grafik (PECI)"
+
+#: macpilot.py:134
+msgid "System agent (PECI)"
+msgstr "System Agent (PECI)"
+
+#: macpilot.py:134
+msgid "CPU (PECI)"
+msgstr "CPU (PECI)"
+
+#: macpilot.py:135
+msgid "GPU proximity"
+msgstr "GPU-Umgebung"
+
+#: macpilot.py:135
+msgid "GPU die"
+msgstr "GPU-Die"
+
+#: macpilot.py:135
+msgid "GPU heatsink"
+msgstr "GPU-Kühlkörper"
+
+#: macpilot.py:135
+msgid "GPU die 2"
+msgstr "GPU-Die 2"
+
+#: macpilot.py:136
+msgid "SSD, sensor A"
+msgstr "SSD, Sensor A"
+
+#: macpilot.py:136
+msgid "SSD, sensor B"
+msgstr "SSD, Sensor B"
+
+#: macpilot.py:136
+msgid "SSD, sensor C"
+msgstr "SSD, Sensor C"
+
+#: macpilot.py:137
+msgid "SSD"
+msgstr "SSD"
+
+#: macpilot.py:137
+msgid "SSD proximity"
+msgstr "SSD-Umgebung"
+
+#: macpilot.py:138
+msgid "Memory proximity"
+msgstr "Arbeitsspeicher-Umgebung"
+
+#: macpilot.py:138 macpilot.py:1006
+msgid "Memory"
+msgstr "Arbeitsspeicher"
+
+#: macpilot.py:139
+msgid "Platform controller (PCH)"
+msgstr "Plattform-Controller (PCH)"
+
+#: macpilot.py:139
+msgid "PCH proximity"
+msgstr "PCH-Umgebung"
+
+#: macpilot.py:140
+msgid "Palm rest"
+msgstr "Handballenauflage"
+
+#: macpilot.py:140
+msgid "Palm rest 2"
+msgstr "Handballenauflage 2"
+
+#: macpilot.py:141
+msgid "Case bottom"
+msgstr "Gehäuseunterseite"
+
+#: macpilot.py:141
+msgid "Case bottom 2"
+msgstr "Gehäuseunterseite 2"
+
+#: macpilot.py:142
+msgid "Wi-Fi module"
+msgstr "WLAN-Modul"
+
+#: macpilot.py:142
+msgid "Logic board"
+msgstr "Hauptplatine"
+
+#: macpilot.py:142
+msgid "Thunderbolt"
+msgstr "Thunderbolt"
+
+#: macpilot.py:142
+msgid "Thunderbolt 2"
+msgstr "Thunderbolt 2"
+
+#: macpilot.py:143
+msgid "Heat pipe 1"
+msgstr "Heatpipe 1"
+
+#: macpilot.py:143
+msgid "Heat pipe 2"
+msgstr "Heatpipe 2"
+
+#: macpilot.py:143
+msgid "Display"
+msgstr "Display"
+
+#: macpilot.py:143
+msgid "Display 2"
+msgstr "Display 2"
+
+#: macpilot.py:147
+msgid "Charging"
+msgstr "Wird geladen"
+
+#: macpilot.py:148
+msgid "Discharging"
+msgstr "Entlädt"
+
+#: macpilot.py:149
+msgid "Fully charged"
+msgstr "Voll geladen"
+
+#: macpilot.py:150
+msgid "Not charging (on power adapter)"
+msgstr "Lädt nicht (am Netzteil)"
+
+#: macpilot.py:151
+msgid "Unknown"
+msgstr "Unbekannt"
+
+#: macpilot.py:154
+msgid "Power Saver"
+msgstr "Sparen"
+
+#: macpilot.py:154
+msgid "Balanced"
+msgstr "Ausgewogen"
+
+#: macpilot.py:154
+msgid "Performance"
+msgstr "Leistung"
+
+#: macpilot.py:195
+#, python-brace-format
+msgid "{d} day, {h} h"
+msgid_plural "{d} days, {h} h"
+msgstr[0] "{d} Tag, {h} Std."
+msgstr[1] "{d} Tage, {h} Std."
+
+#: macpilot.py:197
+#, python-brace-format
+msgid "{h} h {m} min"
+msgstr "{h} Std. {m} Min."
+
+#: macpilot.py:198
+#, python-brace-format
+msgid "{m} min"
+msgstr "{m} Min."
+
+#: macpilot.py:356
+msgid "SMC sensor"
+msgstr "SMC-Sensor"
+
+#: macpilot.py:359
+msgid "CPU package"
+msgstr "CPU-Paket"
+
+#: macpilot.py:361
+#, python-brace-format
+msgid "CPU core {n}"
+msgstr "CPU-Kern {n}"
+
+#: macpilot.py:362
+msgid "NVMe SSD"
+msgstr "NVMe-SSD"
+
+#: macpilot.py:362
+msgid "ACPI zone"
+msgstr "ACPI-Zone"
+
+#: macpilot.py:362 macpilot.py:363
+msgid "AMD graphics"
+msgstr "AMD-Grafik"
+
+#: macpilot.py:363
+msgid "Platform controller"
+msgstr "Plattform-Controller"
+
+#: macpilot.py:364
+msgid "Wi-Fi"
+msgstr "WLAN"
+
+#: macpilot.py:372
+msgid "Left fan"
+msgstr "Lüfter links"
+
+#: macpilot.py:374
+msgid "Right fan"
+msgstr "Lüfter rechts"
+
+#: macpilot.py:375
+msgid "Fan"
+msgstr "Lüfter"
+
+#: macpilot.py:375
+#, python-brace-format
+msgid "Fan {n}"
+msgstr "Lüfter {n}"
+
+#: macpilot.py:605
+msgid "Unknown device"
+msgstr "Unbekanntes Gerät"
+
+#: macpilot.py:839 macpilot.py:1521
+msgid "Delete old versions"
+msgstr "Alte Versionen löschen"
+
+#: macpilot.py:840
+msgid "Package cache cleaned, 2 versions per package are kept"
+msgstr "Paket-Cache aufgeräumt, je Paket bleiben 2 Versionen"
+
+#: macpilot.py:845 macpilot.py:1526
+msgid "Cache of uninstalled packages"
+msgstr "Cache deinstallierter Pakete"
+
+#: macpilot.py:845
+msgid "Packages that are no longer installed at all"
+msgstr "Pakete, die gar nicht mehr installiert sind"
+
+#: macpilot.py:846 macpilot.py:873 macpilot.py:1527 macpilot.py:1541
+msgid "Remove"
+msgstr "Entfernen"
+
+#: macpilot.py:846
+msgid "Cache of uninstalled packages emptied"
+msgstr "Cache deinstallierter Pakete geleert"
+
+#: macpilot.py:849
+msgid "Requires pacman-contrib (official repository)"
+msgstr "Benötigt pacman-contrib (offizielles Repo)"
+
+#: macpilot.py:863
+msgid ""
+"Note: apt autoremove may also remove old kernels. Please check the list "
+"carefully."
+msgstr ""
+"Hinweis: apt autoremove kann auch alte Kernel entfernen. Bitte prüfe die "
+"Liste genau."
+
+#: macpilot.py:869 macpilot.py:894 macpilot.py:1535
+msgid "Empty"
+msgstr "Leeren"
+
+#: macpilot.py:869 macpilot.py:894
+msgid "Package cache emptied"
+msgstr "Paket-Cache geleert"
+
+#: macpilot.py:872
+msgid "Outdated packages in cache"
+msgstr "Veraltete Pakete im Cache"
+
+#: macpilot.py:872
+msgid "Package files that can no longer be downloaded"
+msgstr "Paketdateien, die sich nicht mehr herunterladen lassen"
+
+#: macpilot.py:873
+msgid "Outdated packages removed from cache"
+msgstr "Veraltete Pakete aus dem Cache entfernt"
+
+#: macpilot.py:996
+msgid ""
+"MacPilot is built for Intel MacBooks up to 2015, some areas stay empty on "
+"this device."
+msgstr ""
+"MacPilot ist für Intel-MacBooks bis 2015 gebaut, einige Bereiche bleiben auf "
+"diesem Gerät leer."
+
+#: macpilot.py:1005
+msgid "CPU temperature"
+msgstr "CPU-Temperatur"
+
+#: macpilot.py:1005 macpilot.py:1201
+msgid "Fans"
+msgstr "Lüfter"
+
+#: macpilot.py:1006
+msgid "CPU load"
+msgstr "CPU-Last"
+
+#: macpilot.py:1022
+msgid "Temperature history"
+msgstr "Temperaturverlauf"
+
+#: macpilot.py:1023
+msgid "Load history"
+msgstr "Lastverlauf"
+
+#: macpilot.py:1027
+msgid "last 3 minutes"
+msgstr "letzte 3 Minuten"
+
+#: macpilot.py:1031
+msgid "What’s heating up?"
+msgstr "Wer heizt gerade?"
+
+#: macpilot.py:1032
+msgid "The three processes with the highest CPU load"
+msgstr "Die drei Prozesse mit der höchsten CPU-Last"
+
+#: macpilot.py:1045
+#, python-brace-format
+msgid "{distro}  ·  Kernel {kernel}  ·  up for {uptime}"
+msgstr "{distro}  ·  Kernel {kernel}  ·  läuft seit {uptime}"
+
+#: macpilot.py:1052
+msgid "no sensor"
+msgstr "kein Sensor"
+
+#: macpilot.py:1052
+msgid "All relaxed"
+msgstr "Alles entspannt"
+
+#: macpilot.py:1053
+msgid "Warm"
+msgstr "Warm"
+
+#: macpilot.py:1053
+msgid "Hot"
+msgstr "Heiß"
+
+#: macpilot.py:1053
+msgid "Very hot"
+msgstr "Sehr heiß"
+
+#: macpilot.py:1065
+#, python-brace-format
+msgid "{n} fan"
+msgid_plural "{n} fans"
+msgstr[0] "{n} Lüfter"
+msgstr[1] "{n} Lüfter"
+
+#: macpilot.py:1066
+msgid "idle"
+msgstr "Leerlauf"
+
+#: macpilot.py:1069
+msgid "no fan sensor"
+msgstr "kein Lüftersensor"
+
+#: macpilot.py:1074
+#, python-brace-format
+msgid "{n} threads"
+msgstr "{n} Threads"
+
+#: macpilot.py:1075
+#, python-brace-format
+msgid "{ghz} GHz avg · {threads}"
+msgstr "{ghz} GHz Ø · {threads}"
+
+#: macpilot.py:1083
+#, python-brace-format
+msgid "{used} of {total}"
+msgstr "{used} von {total}"
+
+#: macpilot.py:1094 macpilot.py:1155
+msgid "No battery found"
+msgstr "Kein Akku gefunden"
+
+#: macpilot.py:1099 macpilot.py:1456
+#, python-brace-format
+msgid "PID {pid} · {ram} RAM"
+msgstr "PID {pid} · {ram} RAM"
+
+#: macpilot.py:1108
+msgid "health"
+msgstr "Gesundheit"
+
+#: macpilot.py:1109
+msgid "charged"
+msgstr "geladen"
+
+#: macpilot.py:1112
+msgid "Battery health"
+msgstr "Akku-Gesundheit"
+
+#: macpilot.py:1114
+msgid "Charge level"
+msgstr "Ladestand"
+
+#: macpilot.py:1119
+msgid "Condition"
+msgstr "Zustand"
+
+#: macpilot.py:1120
+msgid "Status"
+msgstr "Status"
+
+#: macpilot.py:1121
+msgid "Power adapter"
+msgstr "Netzteil"
+
+#: macpilot.py:1122
+msgid "Power draw"
+msgstr "Leistungsaufnahme"
+
+#: macpilot.py:1123
+msgid "Time remaining (estimated)"
+msgstr "Restzeit (geschätzt)"
+
+#: macpilot.py:1124
+msgid "Voltage"
+msgstr "Spannung"
+
+#: macpilot.py:1129
+msgid "Wear"
+msgstr "Verschleiß"
+
+#: macpilot.py:1130
+#, python-format, python-brace-format
+msgid ""
+"For MacBooks from 2010 on, Apple names {limit} charge cycles as a guideline. "
+"Below about 80 % health a battery replacement is worth it."
+msgstr ""
+"Apple nennt für MacBooks ab 2010 {limit} Ladezyklen als Richtwert, unter "
+"etwa 80 % Gesundheit lohnt ein Akkutausch."
+
+#: macpilot.py:1133
+msgid "Charge cycles"
+msgstr "Ladezyklen"
+
+#: macpilot.py:1134
+msgid "Current charge"
+msgstr "Aktuelle Ladung"
+
+#: macpilot.py:1135
+msgid "Full capacity today"
+msgstr "Volle Kapazität heute"
+
+#: macpilot.py:1136
+msgid "Design capacity"
+msgstr "Kapazität ab Werk"
+
+#: macpilot.py:1141
+msgid "Hardware"
+msgstr "Hardware"
+
+#: macpilot.py:1142
+msgid "Manufacturer"
+msgstr "Hersteller"
+
+#: macpilot.py:1143
+msgid "Model"
+msgstr "Modell"
+
+#: macpilot.py:1144
+msgid "Technology"
+msgstr "Technologie"
+
+#: macpilot.py:1161
+msgid "Capacity values not available"
+msgstr "Kapazitätswerte nicht verfügbar"
+
+#: macpilot.py:1163
+msgid "Good condition"
+msgstr "Guter Zustand"
+
+#: macpilot.py:1165
+msgid "Noticeably aged, replacement recommended"
+msgstr "Spürbar gealtert, Tausch empfehlenswert"
+
+#: macpilot.py:1167
+msgid "Heavily aged, replacement strongly recommended"
+msgstr "Stark gealtert, Tausch dringend empfohlen"
+
+#: macpilot.py:1174
+msgid "Connected"
+msgstr "Angeschlossen"
+
+#: macpilot.py:1174
+msgid "Not connected"
+msgstr "Nicht angeschlossen"
+
+#: macpilot.py:1178
+#, python-brace-format
+msgid "until full: {time}"
+msgstr "bis voll: {time}"
+
+#: macpilot.py:1185
+#, python-brace-format
+msgid "{count} of {limit}"
+msgstr "{count} von {limit}"
+
+#: macpilot.py:1187
+msgid "not reported by the battery"
+msgstr "vom Akku nicht gemeldet"
+
+#: macpilot.py:1202
+msgid ""
+"Display only. Fan control needs root, and the SMC takes care of it on its "
+"own."
+msgstr ""
+"Nur Anzeige. Lüftersteuerung braucht root und übernimmt bei Bedarf der SMC "
+"selbst."
+
+#: macpilot.py:1204
+msgid "Temperatures"
+msgstr "Temperaturen"
+
+#: macpilot.py:1207
+msgid "Heat warning"
+msgstr "Hitzewarnung"
+
+#: macpilot.py:1208
+msgid "Desktop notification while MacPilot is running"
+msgstr "Desktop-Benachrichtigung, solange MacPilot läuft"
+
+#: macpilot.py:1209
+msgid "Warn at high CPU temperature"
+msgstr "Bei hoher CPU-Temperatur warnen"
+
+#: macpilot.py:1213
+msgid "Threshold in °C"
+msgstr "Schwelle in °C"
+
+#: macpilot.py:1251
+msgid "No fan sensors found"
+msgstr "Keine Lüftersensoren gefunden"
+
+#: macpilot.py:1252
+msgid "Is the applesmc kernel module loaded?"
+msgstr "Ist das Kernelmodul applesmc geladen?"
+
+#: macpilot.py:1261
+#, python-brace-format
+msgid "Range {min} to {max} {unit}"
+msgstr "Bereich {min} bis {max} {unit}"
+
+#: macpilot.py:1285
+#, python-brace-format
+msgid "{n} sensors active"
+msgstr "{n} Sensoren aktiv"
+
+#: macpilot.py:1286
+msgid "No temperature sensors found"
+msgstr "Keine Temperatursensoren gefunden"
+
+#: macpilot.py:1296
+msgid "Lighting"
+msgstr "Beleuchtung"
+
+#: macpilot.py:1297
+msgid "Set via systemd-logind, without any root privileges"
+msgstr "Wird über systemd-logind gesetzt, ganz ohne root-Rechte"
+
+#: macpilot.py:1299
+msgid "Screen"
+msgstr "Bildschirm"
+
+#: macpilot.py:1300
+msgid "Keyboard"
+msgstr "Tastatur"
+
+#: macpilot.py:1317
+msgid "Not found"
+msgstr "Nicht gefunden"
+
+#: macpilot.py:1321
+msgid "Power"
+msgstr "Energie"
+
+#: macpilot.py:1324
+msgid "Power profile"
+msgstr "Energieprofil"
+
+#: macpilot.py:1346
+msgid "Stay awake"
+msgstr "Wach bleiben"
+
+#: macpilot.py:1347
+msgid "Prevents screen lock and suspend while active"
+msgstr "Verhindert Bildschirmsperre und Ruhezustand, solange aktiv"
+
+#: macpilot.py:1358
+msgid "TLP manages power, so the profiles are hidden here."
+msgstr "TLP verwaltet die Energie, darum sind die Profile hier ausgeblendet."
+
+#: macpilot.py:1360
+msgid "tuned manages power. With tuned-ppd the profiles appear here."
+msgstr ""
+"tuned verwaltet die Energie. Mit tuned-ppd erscheinen die Profile hier."
+
+#: macpilot.py:1361
+#, python-brace-format
+msgid "power-profiles-daemon is not running. Install it with: {command}"
+msgstr "power-profiles-daemon läuft nicht. Installieren mit: {command}"
+
+#: macpilot.py:1372
+#, python-brace-format
+msgid "Could not set brightness: {error}"
+msgstr "Helligkeit konnte nicht gesetzt werden: {error}"
+
+#: macpilot.py:1377
+#, python-brace-format
+msgid "Switching the profile failed: {error}"
+msgstr "Profilwechsel fehlgeschlagen: {error}"
+
+#: macpilot.py:1390
+msgid "MacPilot: Stay awake"
+msgstr "MacPilot: Wach bleiben"
+
+#: macpilot.py:1391
+msgid "Your Mac stays awake until you switch this off again"
+msgstr "Dein Mac bleibt wach, bis du den Schalter wieder ausschaltest"
+
+#: macpilot.py:1412 macpilot.py:1813
+msgid "Processes"
+msgstr "Prozesse"
+
+#: macpilot.py:1413
+msgid "CPU share of the total power of all cores"
+msgstr "CPU-Anteil an der Gesamtleistung aller Kerne"
+
+#: macpilot.py:1430 macpilot.py:1461
+msgid "End process"
+msgstr "Prozess beenden"
+
+#: macpilot.py:1458
+#, python-brace-format
+msgid "PID {pid} · {cpu} % CPU"
+msgstr "PID {pid} · {cpu} % CPU"
+
+#: macpilot.py:1461
+msgid "Belongs to another user"
+msgstr "Gehört einem anderen Benutzer"
+
+#: macpilot.py:1469
+#, python-brace-format
+msgid "End “{name}”?"
+msgstr "„{name}“ beenden?"
+
+#: macpilot.py:1470
+#, python-brace-format
+msgid "PID {pid} receives a SIGTERM. Unsaved data in this program may be lost."
+msgstr ""
+"PID {pid} bekommt ein SIGTERM. Ungespeicherte Daten in diesem Programm "
+"können verloren gehen."
+
+#: macpilot.py:1476
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#: macpilot.py:1477
+msgid "End"
+msgstr "Beenden"
+
+#: macpilot.py:1492
+#, python-brace-format
+msgid "{name} (PID {pid}) has been ended"
+msgstr "{name} (PID {pid}) wurde beendet"
+
+#: macpilot.py:1494
+msgid "The process is no longer running"
+msgstr "Der Prozess läuft schon nicht mehr"
+
+#: macpilot.py:1496
+msgid "No permission, the process belongs to another user"
+msgstr "Keine Berechtigung, der Prozess gehört einem anderen Benutzer"
+
+#: macpilot.py:1507
+msgid "Storage"
+msgstr "Speicherplatz"
+
+#: macpilot.py:1509
+msgid "Recalculate"
+msgstr "Neu berechnen"
+
+#: macpilot.py:1515
+msgid "Clean up"
+msgstr "Aufräumen"
+
+#: macpilot.py:1516
+msgid "Actions with a shield icon ask for your password via polkit"
+msgstr "Aktionen mit Schild-Symbol fragen über polkit nach deinem Passwort"
+
+#: macpilot.py:1520
+msgid "Package cache"
+msgstr "Paket-Cache"
+
+#: macpilot.py:1532
+msgid "System journal"
+msgstr "System-Journal"
+
+#: macpilot.py:1533
+msgid "Shrink to 200 MB"
+msgstr "Auf 200 MB kürzen"
+
+#: macpilot.py:1534
+msgid "Thumbnail cache"
+msgstr "Vorschaubilder-Cache"
+
+#: macpilot.py:1540
+msgid "Unused Flatpak runtimes"
+msgstr "Ungenutzte Flatpak-Laufzeiten"
+
+#: macpilot.py:1547
+msgid ""
+"Installed as a dependency, but no longer needed by anything. Please check "
+"the list before removing."
+msgstr ""
+"Als Abhängigkeit installiert, aber von nichts mehr benötigt. Bitte vor dem "
+"Entfernen die Liste prüfen."
+
+#: macpilot.py:1551
+msgid "Orphaned packages"
+msgstr "Verwaiste Pakete"
+
+#: macpilot.py:1552
+msgid "Checking …"
+msgstr "Wird ermittelt …"
+
+#: macpilot.py:1554
+msgid "Copy command"
+msgstr "Befehl kopieren"
+
+#: macpilot.py:1566
+msgid "Calculating …"
+msgstr "Wird berechnet …"
+
+#: macpilot.py:1607
+#, python-brace-format
+msgid "Error while calculating: {error}"
+msgstr "Fehler beim Berechnen: {error}"
+
+#: macpilot.py:1614
+#, python-brace-format
+msgid "{size} in {n} package file"
+msgid_plural "{size} in {n} package files"
+msgstr[0] "{size} in {n} Paketdatei"
+msgstr[1] "{size} in {n} Paketdateien"
+
+#: macpilot.py:1618 macpilot.py:1624
+msgid "No package cache found"
+msgstr "Kein Paket-Cache gefunden"
+
+#: macpilot.py:1628
+#, python-brace-format
+msgid "{size} of logs"
+msgstr "{size} Protokolle"
+
+#: macpilot.py:1629
+msgid "No persistent journal"
+msgstr "Kein persistentes Journal"
+
+#: macpilot.py:1637
+msgid "Nothing unused"
+msgstr "Nichts Ungenutztes"
+
+#: macpilot.py:1638
+#, python-brace-format
+msgid "{n} unused runtime or extension"
+msgid_plural "{n} unused runtimes or extensions"
+msgstr[0] "{n} ungenutzte Laufzeit oder Erweiterung"
+msgstr[1] "{n} ungenutzte Laufzeiten oder Erweiterungen"
+
+#: macpilot.py:1648
+msgid "Could not determine orphaned packages"
+msgstr "Verwaiste Pakete konnten nicht ermittelt werden"
+
+#: macpilot.py:1652
+msgid "No orphaned packages"
+msgstr "Keine verwaisten Pakete"
+
+#: macpilot.py:1653
+msgid "All clean"
+msgstr "Alles sauber"
+
+#: macpilot.py:1657
+#, python-brace-format
+msgid "{n} orphaned package"
+msgid_plural "{n} orphaned packages"
+msgstr[0] "{n} verwaistes Paket"
+msgstr[1] "{n} verwaiste Pakete"
+
+#: macpilot.py:1659
+msgid "Expand to see the list"
+msgstr "Aufklappen für die Liste"
+
+#: macpilot.py:1671
+msgid "System"
+msgstr "System"
+
+#: macpilot.py:1671
+msgid "Home folder"
+msgstr "Persönlicher Ordner"
+
+#: macpilot.py:1682
+#, python-brace-format
+msgid "{free} free of {total}"
+msgstr "{free} frei von {total}"
+
+#: macpilot.py:1702
+#, python-brace-format
+msgid "Could not start: {error}"
+msgstr "Start fehlgeschlagen: {error}"
+
+#: macpilot.py:1711
+#, python-brace-format
+msgid "Error: {error}"
+msgstr "Fehler: {error}"
+
+#: macpilot.py:1717
+msgid "Cancelled or not authorized"
+msgstr "Abgebrochen oder nicht berechtigt"
+
+#: macpilot.py:1719
+#, python-brace-format
+msgid "Exit code {code}"
+msgstr "Exit-Code {code}"
+
+#: macpilot.py:1720
+#, python-brace-format
+msgid "Failed: {error}"
+msgstr "Fehlgeschlagen: {error}"
+
+#: macpilot.py:1739
+msgid "Journal shrunk to 200 MB"
+msgstr "Journal auf 200 MB gekürzt"
+
+#: macpilot.py:1749
+msgid "Thumbnails deleted, they are recreated when needed"
+msgstr "Vorschaubilder gelöscht, sie entstehen bei Bedarf neu"
+
+#: macpilot.py:1757
+msgid "Unused Flatpak runtimes removed"
+msgstr "Ungenutzte Flatpak-Laufzeiten entfernt"
+
+#: macpilot.py:1770
+#, python-brace-format
+msgid "Copied: {command}"
+msgstr "Kopiert: {command}"
+
+#: macpilot.py:1809
+msgid "Overview"
+msgstr "Übersicht"
+
+#: macpilot.py:1811
+msgid "Thermals"
+msgstr "Thermik"
+
+#: macpilot.py:1812
+msgid "Controls"
+msgstr "Steuerung"
+
+#: macpilot.py:1814
+msgid "Maintenance"
+msgstr "Wartung"
+
+#: macpilot.py:1823
+msgid "System Default"
+msgstr "Systemsprache"
+
+#: macpilot.py:1826
+msgid "Language"
+msgstr "Sprache"
+
+#: macpilot.py:1828
+msgid "About MacPilot"
+msgstr "Über MacPilot"
+
+#: macpilot.py:1829
+msgid "Quit"
+msgstr "Beenden"
+
+#: macpilot.py:1832
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+#: macpilot.py:1877
+msgid "Restart MacPilot to switch the language."
+msgstr "Starte MacPilot neu, um die Sprache zu wechseln."
+
+#: macpilot.py:1918
+#, python-brace-format
+msgid "CPU at {temp} °C"
+msgstr "CPU bei {temp} °C"
+
+#: macpilot.py:1919
+msgid ""
+"Your MacBook is getting very hot right now. A look at the process list shows "
+"who is to blame."
+msgstr ""
+"Dein MacBook wird gerade sehr heiß. Ein Blick in die Prozessliste zeigt, wer "
+"schuld ist."
+
+#: macpilot.py:1966
+msgid ""
+"Control center for your Intel MacBook under Linux: battery, thermals, fans, "
+"brightness, power profiles, processes and system maintenance."
+msgstr ""
+"Systemzentrale für dein Intel-MacBook unter Linux: Akku, Thermik, Lüfter, "
+"Helligkeit, Energieprofile, Prozesse und Systempflege."
+
+#: macpilot.py:1969
+msgid "translator-credits"
+msgstr "Claudia"
+
+#: macpilot.py:1978
+#, python-brace-format
+msgid "{app} {version} – diagnostics (sysfs: {sys})"
+msgstr "{app} {version} – Diagnose (sysfs: {sys})"
+
+#: macpilot.py:1980
+msgid "not found"
+msgstr "nicht gefunden"
+
+#: macpilot.py:1981
+#, python-brace-format
+msgid "Device:   {model}  [{product}]"
+msgstr "Gerät:    {model}  [{product}]"
+
+#: macpilot.py:1982
+#, python-brace-format
+msgid "System:   {distro}, kernel {kernel}"
+msgstr "System:   {distro}, Kernel {kernel}"
+
+#: macpilot.py:1983
+#, python-brace-format
+msgid "Language: {lang}"
+msgstr "Sprache:  {lang}"
+
+#: macpilot.py:1987
+#, python-brace-format
+msgid "Battery:  {path}"
+msgstr "Akku:     {path}"
+
+#: macpilot.py:1991
+#, python-brace-format
+msgid "{capacity} %, {status}, health {health} %, cycles {cycles}"
+msgstr "{capacity} %, {status}, Gesundheit {health} %, Zyklen {cycles}"
+
+#: macpilot.py:1994
+#, python-brace-format
+msgid "Temperature sensors: {n}"
+msgstr "Temperatursensoren: {n}"
+
+#: macpilot.py:1998
+#, python-brace-format
+msgid "Fans: {n}"
+msgstr "Lüfter: {n}"
+
+#: macpilot.py:2002
+#, python-brace-format
+msgid "Display backlight:  {path}"
+msgstr "Bildschirm-Backlight: {path}"
+
+#: macpilot.py:2003
+#, python-brace-format
+msgid "Keyboard backlight: {path}"
+msgstr "Tastatur-Backlight:   {path}"
+
+#: macpilot.py:2006
+#, python-brace-format
+msgid "Power profiles:     {profiles}, active: {active}"
+msgstr "Energieprofile:       {profiles}, aktiv: {active}"
+
+#: macpilot.py:2009
+#, python-brace-format
+msgid "Power profiles:     {hint}"
+msgstr "Energieprofile:       {hint}"
+
+#: macpilot.py:2011
+#, python-brace-format
+msgid "Distribution family: {family}"
+msgstr "Distributionsfamilie: {family}"
+
+#: macpilot.py:2012
+#, python-brace-format
+msgid "Package manager:     {name}"
+msgstr "Paketverwaltung:      {name}"
+
+#: macpilot.py:2013
+#, python-brace-format
+msgid "Flatpak:             {state}"
+msgstr "Flatpak:              {state}"
+
+#: macpilot.py:2013 macpilot.py:2014
+msgid "yes"
+msgstr "ja"
+
+#: macpilot.py:2013 macpilot.py:2014
+msgid "no"
+msgstr "nein"
+
+#: macpilot.py:2014
+#, python-brace-format
+msgid "Apple hardware:      {state}"
+msgstr "Apple-Hardware:       {state}"

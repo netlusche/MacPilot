@@ -1,133 +1,171 @@
 <p align="center">
-  <img src="de.frankie.MacPilot.svg" width="112" alt="MacPilot-Icon">
+  <img src="de.frankie.MacPilot.svg" width="112" alt="MacPilot icon">
 </p>
 
 <h1 align="center">MacPilot</h1>
 
 <p align="center">
-  <b>Die Systemzentrale für dein MacBook Pro unter Linux.</b><br>
-  Akku-Gesundheit, Temperaturen, Lüfter, Helligkeit, Energieprofile, Prozesse und Systempflege,<br>
-  in einer nativen GNOME-App. Ohne WebApp, ohne AUR, ohne root.
+  <b>The control center for Intel MacBooks up to 2015 running Linux.</b><br>
+  Battery health, temperatures, fans, brightness, power profiles, processes and system maintenance,<br>
+  in a native GNOME app. No web app, no AUR, no root, English and German.
 </p>
 
 <p align="center">
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/Version-1.0.0-2ec27e">
-  <img alt="Lizenz MIT" src="https://img.shields.io/badge/Lizenz-MIT-3584e4">
-  <img alt="Linux" src="https://img.shields.io/badge/Plattform-Linux-555?logo=linux&logoColor=white">
+  <a href="README.de.md">🇩🇪 Deutsche Version</a>
+</p>
+
+<p align="center">
+  <img alt="Version 1.1.0" src="https://img.shields.io/badge/Version-1.1.0-2ec27e">
+  <img alt="License MIT" src="https://img.shields.io/badge/License-MIT-3584e4">
+  <img alt="Intel MacBooks up to 2015" src="https://img.shields.io/badge/Hardware-Intel%20MacBooks%20%E2%89%A4%202015-555?logo=apple&logoColor=white">
+  <img alt="Linux" src="https://img.shields.io/badge/Platform-Linux-555?logo=linux&logoColor=white">
   <img alt="GTK 4" src="https://img.shields.io/badge/GTK-4-4a86cf?logo=gtk&logoColor=white">
   <img alt="libadwaita 1.4+" src="https://img.shields.io/badge/libadwaita-1.4%2B-9141ac">
-  <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white">
-  <img alt="Kein AUR nötig" src="https://img.shields.io/badge/AUR-nicht%20n%C3%B6tig-26a269">
+  <img alt="Languages English and German" src="https://img.shields.io/badge/Languages-EN%20%7C%20DE-6b7280">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/uebersicht-hell.png" width="860" alt="MacPilot, Übersicht">
+  <img src="docs/screenshots/en/overview-light.png" width="860" alt="MacPilot overview">
 </p>
 
 ---
 
-## Inhalt
+## Contents
 
-- [Warum MacPilot?](#warum-macpilot)
+- [Why MacPilot?](#why-macpilot)
+- [Supported hardware](#supported-hardware)
 - [Features](#features)
 - [Screenshots](#screenshots)
-- [Voraussetzungen](#voraussetzungen)
+- [Requirements](#requirements)
 - [Installation](#installation)
-- [Aktualisieren und Deinstallieren](#aktualisieren-und-deinstallieren)
-- [Bedienung](#bedienung)
-- [Berechtigungen und Datenschutz](#berechtigungen-und-datenschutz)
-- [So funktioniert es](#so-funktioniert-es)
-- [Fehlerbehebung](#fehlerbehebung)
-- [Projektstruktur](#projektstruktur)
-- [Bekannte Grenzen](#bekannte-grenzen)
-- [Lizenz](#lizenz)
+- [Updating and uninstalling](#updating-and-uninstalling)
+- [Usage](#usage)
+- [Language](#language)
+- [Permissions and privacy](#permissions-and-privacy)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Project structure](#project-structure)
+- [Known limitations](#known-limitations)
+- [License](#license)
 
-## Warum MacPilot?
+## Why MacPilot?
 
-Ein MacBook Pro von 2015 läuft unter Linux hervorragend, aber vieles, was macOS selbstverständlich anzeigt, steckt unter Linux verstreut in `/sys`: Akkuverschleiß, Ladezyklen, die SMC-Sensoren, die Drehzahl beider Lüfter. MacPilot holt all das in **eine aufgeräumte Oberfläche** im GNOME-Stil, ergänzt um die Schalter, die man im Alltag wirklich braucht.
+Older Intel MacBooks run Linux wonderfully, but much of what macOS shows as a matter of course is scattered across `/sys` on Linux: battery wear, charge cycles, the SMC sensors, the speed of the fans. MacPilot brings all of that into **one tidy interface** in GNOME style, plus the switches you actually need in daily use.
 
-Dabei gelten drei Regeln:
+Three rules apply:
 
-1. **Nur offizielle Pakete.** Python, GTK4 und libadwaita aus den Manjaro/Arch-Repos, kein AUR, kein pip, kein Flatpak.
-2. **Kein root im Alltag.** Helligkeit und Energieprofile laufen über die regulären Systemdienste. Nur Aufräumaktionen fragen über polkit nach deinem Passwort.
-3. **Eine Datei, kein Build.** Die ganze App ist ein einzelnes Python-Skript, installiert nur in deinem Home-Verzeichnis.
+1. **Official packages only.** Python, GTK 4 and libadwaita from your distribution’s repositories, no AUR, no pip, no Flatpak.
+2. **No root in daily use.** Brightness and power profiles use the regular system services. Only clean-up actions ask for your password via polkit.
+3. **One file, no build.** The whole app is a single Python script, installed only in your home directory.
+
+## Supported hardware
+
+MacPilot is built for **Intel MacBooks up to 2015**. They use Apple’s SMC chip, which Linux reads through the `applesmc` kernel module, so sensors, fans and keyboard backlight work out of the box.
+
+| Family | Models | Status |
+|---|---|---|
+| **MacBook Pro** | 2008 to 2015, including all Retina models (13″, 15″, 17″) | ✅ fully supported, developed on a MacBook Pro (Retina, 15″, Mid 2015) |
+| **MacBook Air** | 2010 to 2015 (11″, 13″) | ✅ fully supported |
+| **MacBook** | Mid 2010 (13″), Retina 12″ Early 2015 | ✅ fully supported |
+| Intel MacBooks 2016 to 2017 | without T2 chip | ⚠️ should largely work, not tested |
+| Intel MacBooks 2018 to 2020 | with T2 chip | ⚠️ battery, processes, brightness and maintenance only. Sensors and fans need a T2-enabled Linux ([t2linux](https://t2linux.org)) |
+| Apple Silicon (M1 and newer) | | ❌ not supported |
+| Non-Apple laptops | | ⚠️ starts, but Mac-specific areas stay empty (MacPilot shows a hint) |
+
+The model name shown at the top of the overview (e.g. *MacBook Pro (Retina, 15″, Mid 2015)*) is known for all Intel MacBooks up to 2015. Other devices show their model identifier instead.
 
 ## Features
 
-### 📊 Übersicht
-- Fünf Ringanzeigen auf einen Blick: **CPU-Temperatur, Lüfter, CPU-Last, Arbeitsspeicher, Akku**
-- Farbskala von Grün über Gelb und Orange bis Rot, je nach Zustand
-- **Verlaufsgraphen** für Temperatur und Last über die letzten 3 Minuten
-- **„Wer heizt gerade?“**: die drei Prozesse mit der höchsten CPU-Last
-- Modellname (z. B. *MacBook Pro (Retina, 15", Mid 2015)*), Distribution, Kernel und Laufzeit
+### 📊 Overview
+- Five ring gauges at a glance: **CPU temperature, fans, CPU load, memory, battery**
+- Color scale from green through yellow and orange to red, depending on the state
+- **History graphs** for temperature and load over the last 3 minutes
+- **“What’s heating up?”**: the three processes with the highest CPU load
+- Model name, distribution, kernel and uptime
 
-### 🔋 Akku
-- **Akku-Gesundheit** als Verhältnis von heutiger zu Werkskapazität, mit Einschätzung
-- **Ladezyklen** im Vergleich zu Apples Richtwert von 1000 Zyklen
-- Aktuelle **Leistungsaufnahme in Watt**, geschätzte **Restzeit** (bzw. Zeit bis voll), Spannung
-- Kapazitäten in Wh: aktuell, voll und ab Werk
-- Hersteller, Modell und Zelltechnologie
+### 🔋 Battery
+- **Battery health** as the ratio of today’s capacity to design capacity, with an assessment
+- **Charge cycles** compared to Apple’s guideline of 1000 cycles
+- Current **power draw in watts**, estimated **time remaining** (or time until full), voltage
+- Capacities in Wh: current, full and design
+- Manufacturer, model and cell technology
 
-### 🌡️ Thermik
-- **Beide Lüfter** mit Drehzahl, Min-/Max-Bereich und Auslastungsbalken
-- **Alle Temperatursensoren**: CPU-Paket und Kerne (`coretemp`) plus die SMC-Sensoren (`applesmc`) mit deutschen Klartextnamen wie *Handballenauflage*, *SSD*, *WLAN-Modul* oder *Plattform-Controller*
-- Farbige Werte je nach Temperaturbereich
-- **Hitzewarnung** als Desktop-Benachrichtigung, Schwelle frei einstellbar (70 bis 100 °C), höchstens alle 5 Minuten
+### 🌡️ Thermals
+- **Both fans** with speed, min/max range and a level bar
+- **All temperature sensors**: CPU package and cores (`coretemp`) plus the SMC sensors (`applesmc`) with readable names such as *Palm rest*, *SSD*, *Wi-Fi module* or *Platform controller*
+- Colored values depending on the temperature range
+- **Heat warning** as a desktop notification, threshold adjustable (70 to 100 °C), at most every 5 minutes
 
-### 🎚️ Steuerung
-- **Bildschirmhelligkeit** und **Tastaturbeleuchtung** per Schieberegler, über `systemd-logind`, ganz ohne root
-- **Energieprofil** wechseln: *Sparen*, *Ausgewogen*, *Leistung* (über `power-profiles-daemon`)
-- **„Wach bleiben“**: verhindert Bildschirmsperre und Ruhezustand, solange der Schalter an ist
+### 🎚️ Controls
+- **Screen brightness** and **keyboard backlight** with sliders, via `systemd-logind`, without root
+- Switch the **power profile**: *Power Saver*, *Balanced*, *Performance* (via `power-profiles-daemon`)
+- If profiles aren’t available, MacPilot tells you why: TLP or tuned is active, or what to install
+- **“Stay awake”**: prevents screen lock and suspend while the switch is on
 
-### 📋 Prozesse
-- **Top 15** nach CPU-Anteil oder RAM-Verbrauch, live sortiert
-- Eigene Prozesse mit **Sicherheitsabfrage beenden** (SIGTERM), fremde Prozesse bleiben gesperrt
-- Kernel-Threads werden ausgeblendet, damit die Liste übersichtlich bleibt
+### 📋 Processes
+- **Top 15** by CPU share or memory, sorted live
+- **End your own processes** after a confirmation (SIGTERM), other users’ processes stay locked
+- Kernel threads are hidden to keep the list tidy
 
-### 🧹 Wartung
-- **Speicherplatz** von System und Home-Verzeichnis
-- **Paket-Cache aufräumen**: alte Versionen löschen (2 bleiben erhalten) oder Cache deinstallierter Pakete leeren (`paccache`)
-- **System-Journal** auf 200 MB kürzen
-- **Vorschaubilder-Cache** leeren
-- **Verwaiste Pakete** anzeigen, mit Befehl zum Kopieren. MacPilot entfernt hier bewusst nichts automatisch.
+### 🧹 Maintenance
+Adapts to your distribution’s package manager:
 
-### ✨ Rundherum
-- Hell- und Dunkelmodus, folgt automatisch der Systemeinstellung (ab libadwaita 1.6 auch deiner Akzentfarbe)
-- **Responsives Layout**: in schmalen Fenstern wandert die Navigation nach unten
-- Komplett deutsche Oberfläche mit deutschen Zahlenformaten
-- Diagnosemodus für die Kommandozeile
+| Action | Arch / Manjaro (pacman) | Debian / Ubuntu / Mint (apt) | Fedora (dnf) |
+|---|---|---|---|
+| Clean package cache | old versions, 2 are kept (`paccache -rk2`) | empty the cache (`apt-get clean`) | empty the cache (`dnf clean packages`) |
+| Second clean-up | cache of uninstalled packages (`paccache -ruk0`) | outdated packages (`apt-get autoclean`) | – |
+| Show orphaned packages | `pacman -Qdtq` | dry run of `apt-get autoremove` | `dnf repoquery --unneeded` |
+
+- **Orphaned packages are only shown**, with a command to copy. MacPilot deliberately removes nothing automatically. With apt you get an extra warning, because `autoremove` can also remove old kernels.
+- **Unused Flatpak runtimes** (if Flatpak is installed): count them and remove them with one click
+- **Storage** of system and home folder, **system journal** shrink to 200 MB, **thumbnail cache** empty
+
+### ✨ And also
+- **English and German**, following your system language, switchable in the main menu
+- Light and dark mode, follows the system setting (and your accent color from libadwaita 1.6 on)
+- **Responsive layout**: in narrow windows the navigation moves to the bottom
+- Diagnostic mode for the command line
 
 ## Screenshots
 
-| Akku | Thermik |
+| Battery | Thermals |
 |:---:|:---:|
-| <img src="docs/screenshots/akku-hell.png" alt="Akku" width="420"> | <img src="docs/screenshots/thermik-dunkel.png" alt="Thermik" width="420"> |
-| **Steuerung** | **Prozesse** |
-| <img src="docs/screenshots/steuerung-dunkel.png" alt="Steuerung" width="420"> | <img src="docs/screenshots/prozesse-hell.png" alt="Prozesse" width="420"> |
-| **Wartung** | **Übersicht im Dunkelmodus** |
-| <img src="docs/screenshots/wartung-hell.png" alt="Wartung" width="420"> | <img src="docs/screenshots/uebersicht-dunkel.png" alt="Übersicht dunkel" width="420"> |
+| <img src="docs/screenshots/en/battery-light.png" alt="Battery" width="420"> | <img src="docs/screenshots/en/thermals-dark.png" alt="Thermals" width="420"> |
+| **Controls** | **Processes** |
+| <img src="docs/screenshots/en/controls-dark.png" alt="Controls" width="420"> | <img src="docs/screenshots/en/processes-light.png" alt="Processes" width="420"> |
+| **Maintenance** | **Overview in dark mode** |
+| <img src="docs/screenshots/en/maintenance-light.png" alt="Maintenance" width="420"> | <img src="docs/screenshots/en/overview-dark.png" alt="Overview dark" width="420"> |
 
-<sub>Die Screenshots stammen aus einem Testlauf mit simulierten Sensordaten eines MacBook Pro (Retina, 15", Mid 2015).</sub>
+<sub>Screenshots from a test run with simulated sensor data of a MacBook Pro (Retina, 15″, Mid 2015).</sub>
 
-## Voraussetzungen
+## Requirements
 
 | | |
 |---|---|
-| **Hardware** | Gebaut für das MacBook Pro (Retina, 2015). Andere Intel-Macs und Linux-Notebooks funktionieren weitgehend, Mac-spezifische Teile (SMC-Sensoren, Lüfter) fehlen dann. |
-| **System** | Manjaro oder Arch Linux mit systemd. Entwickelt für GNOME, läuft aber auch unter anderen Desktops. |
-| **Pakete** | `python`, `python-gobject`, `python-cairo`, `gtk4`, `libadwaita` (≥ 1.4) |
-| **Optional** | `pacman-contrib` für die Paket-Cache-Funktion, `power-profiles-daemon` für Energieprofile (unter Manjaro GNOME Standard) |
-| **Kernel** | Modul `applesmc` für Lüfter und SMC-Sensoren, `coretemp` für die CPU-Kerne (beide normalerweise automatisch geladen) |
+| **Hardware** | Intel MacBook up to 2015, see [Supported hardware](#supported-hardware) |
+| **System** | A current Linux distribution with systemd and libadwaita 1.4 or newer, for example Arch/Manjaro, Debian 13, Ubuntu 24.04, Linux Mint 22 or Fedora 40 and newer. Built for GNOME, works on other desktops too. |
+| **Packages** | Python GObject bindings with Cairo, GTK 4, libadwaita |
+| **Optional** | `pacman-contrib` for the package cache on Arch/Manjaro, `power-profiles-daemon` for power profiles (`tuned-ppd` on Fedora), Flatpak for the Flatpak clean-up |
+| **Kernel** | `applesmc` for fans and SMC sensors, `coretemp` for the CPU cores (both usually loaded automatically) |
 
 ## Installation
 
-**1. Abhängigkeiten installieren** (alles aus den offiziellen Repos, auf GNOME meist schon vorhanden):
+**1. Install the dependencies** for your distribution:
 
 ```bash
+# Arch Linux / Manjaro / EndeavourOS
 sudo pacman -S --needed git python python-gobject python-cairo gtk4 libadwaita pacman-contrib
+
+# Debian 13+ / Ubuntu 24.04+ / Linux Mint 22+
+sudo apt install git python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1
+
+# Fedora 40+
+sudo dnf install git python3-gobject python3-cairo gtk4 libadwaita
 ```
 
-**2. Repository holen und installieren:**
+Not sure? Just run `./install.sh` in step 2: it detects your distribution and prints the matching command if anything is missing.
+
+**2. Get the repository and install:**
 
 ```bash
 git clone https://github.com/netlusche/MacPilot.git
@@ -135,100 +173,109 @@ cd MacPilot
 ./install.sh
 ```
 
-Das war's. **MacPilot** erscheint jetzt im App-Menü (Super-Taste drücken, „MacPilot“ tippen).
+That’s it. **MacPilot** now appears in your app menu (press Super, type “MacPilot”).
 
 <details>
-<summary><b>Was macht <code>install.sh</code> genau?</b></summary>
+<summary><b>What exactly does <code>install.sh</code> do?</b></summary>
 
-Der Installer prüft zuerst, ob alle Python-Bindings vorhanden sind, und legt dann nur Dateien in deinem Home-Verzeichnis an:
+The installer detects your distribution and language, checks the Python bindings and the libadwaita version, points out a missing `applesmc` module, and only creates files in your home directory:
 
-| Ziel | Inhalt |
+| Target | Contents |
 |---|---|
-| `~/.local/share/macpilot/` | Programm (`macpilot.py`) und Symbole |
-| `~/.local/bin/macpilot` | Verknüpfung zum Start aus dem Terminal |
-| `~/.local/share/applications/de.frankie.MacPilot.desktop` | Eintrag im App-Menü |
-| `~/.local/share/icons/hicolor/scalable/apps/` | App-Icon |
+| `~/.local/share/macpilot/` | Program (`macpilot.py`), icons and translations |
+| `~/.local/bin/macpilot` | Start from a terminal |
+| `~/.local/share/applications/de.frankie.MacPilot.desktop` | App menu entry, in English and German |
+| `~/.local/share/icons/hicolor/scalable/apps/` | App icon |
 
-Es wird nichts systemweit verändert und kein `sudo` benötigt.
+No `sudo`, no system-wide changes.
 </details>
 
 <details>
-<summary><b>Ohne Installation ausprobieren</b></summary>
+<summary><b>Try without installing</b></summary>
 
 ```bash
 python3 macpilot.py
 ```
-
-Die App läuft direkt aus dem geklonten Ordner, nur der Eintrag im App-Menü fehlt dann.
 </details>
 
-## Aktualisieren und Deinstallieren
+## Updating and uninstalling
 
 ```bash
-# Aktualisieren
+# Update
 cd MacPilot
 git pull
 ./install.sh
 
-# Deinstallieren
+# Uninstall
 ./install.sh --uninstall
 ```
 
-Deine Einstellungen (Hitzewarnung, Schwelle) liegen in `~/.config/macpilot/config.json` und bleiben beim Deinstallieren erhalten.
+Your settings (language, heat warning, threshold) are stored in `~/.config/macpilot/config.json` and are kept when uninstalling.
 
-## Bedienung
+## Usage
 
-| Aktion | Wie |
+| Action | How |
 |---|---|
-| Seite wechseln | Reiter oben in der Titelleiste (bzw. unten bei schmalem Fenster) |
-| Beenden | <kbd>Strg</kbd> + <kbd>Q</kbd> oder Hauptmenü → *Beenden* |
-| Prozessliste nach RAM sortieren | Schalter *CPU / RAM* auf der Seite *Prozesse* |
-| Hitzewarnung einstellen | Seite *Thermik* → *Hitzewarnung* |
-| Diagnose im Terminal | `macpilot --diagnose` |
-| Version anzeigen | `macpilot --version` |
+| Switch pages | Tabs in the header bar (at the bottom in a narrow window) |
+| Quit | <kbd>Ctrl</kbd> + <kbd>Q</kbd> or main menu → *Quit* |
+| Sort processes by memory | *CPU / RAM* switch on the *Processes* page |
+| Set up the heat warning | *Thermals* page → *Heat warning* |
+| Change language | Main menu → *Language* |
+| Diagnostics in the terminal | `macpilot --diagnose` |
+| Show version | `macpilot --version` |
 
-Die Werte werden alle 2 Sekunden aktualisiert.
+Values are updated every 2 seconds.
 
-## Berechtigungen und Datenschutz
+## Language
 
-MacPilot **liest** nur lokale Systemdateien und **sendet keine Daten**: kein Netzwerkzugriff, keine Telemetrie.
+MacPilot speaks **English and German** and follows your system language: German if your system is set to German, English otherwise. To choose manually, open the main menu → **Language** and pick *System Default*, *Deutsch* or *English*. The change takes effect after restarting MacPilot.
 
-| Funktion | Benötigt | Mechanismus |
+**Want to add a language?** Translations use gettext. Copy `po/de.po` to e.g. `po/fr.po`, translate it, run `tools/update-translations.sh` (needs the gettext tools) and open a pull request.
+
+## Permissions and privacy
+
+MacPilot only **reads** local system files and **sends no data**: no network access, no telemetry.
+
+| Function | Needs | Mechanism |
 |---|---|---|
-| Sensoren, Akku, Prozesse anzeigen | nichts | Lesen aus `/sys` und `/proc` |
-| Helligkeit ändern | nichts | `org.freedesktop.login1.Session.SetBrightness` (nur für die aktive Sitzung) |
-| Energieprofil wechseln | nichts | D-Bus-Schnittstelle von `power-profiles-daemon` |
-| Wach bleiben | nichts | GTK-Inhibit über die GNOME-Sitzung |
-| Eigenen Prozess beenden | nichts | `SIGTERM`, nur für eigene Prozesse |
-| Vorschaubilder leeren | nichts | löscht `~/.cache/thumbnails` |
-| Paket-Cache, Journal | **Passwort** | `pkexec paccache …` bzw. `pkexec journalctl --vacuum-size=200M` |
+| Show sensors, battery, processes | nothing | reading `/sys` and `/proc` |
+| Change brightness | nothing | `org.freedesktop.login1.Session.SetBrightness` (active session only) |
+| Switch power profile | nothing | D-Bus interface of `power-profiles-daemon` |
+| Stay awake | nothing | GTK inhibit through the desktop session |
+| End your own process | nothing | `SIGTERM`, own processes only |
+| Empty thumbnails | nothing | deletes `~/.cache/thumbnails` |
+| Remove unused Flatpak runtimes | depends | `flatpak uninstall --unused`, system installations ask via polkit |
+| Package cache, journal | **password** | `pkexec` with the commands from the maintenance table |
 
-## So funktioniert es
+## How it works
 
-| Bereich | Datenquelle |
+| Area | Data source |
 |---|---|
-| Akku | `/sys/class/power_supply/BAT*` (Energie- oder Ladungswerte, Zyklen, Spannung, Strom) |
-| Temperaturen, Lüfter | `/sys/class/hwmon/*` (`applesmc`, `coretemp` und weitere) |
-| CPU-Last, Prozesse | `/proc/stat`, `/proc/<pid>/stat` |
-| CPU-Takt | `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq` |
-| Arbeitsspeicher | `/proc/meminfo` |
-| Helligkeit | `/sys/class/backlight/*`, `/sys/class/leds/*kbd_backlight*` |
-| Modell | `/sys/class/dmi/id/product_name` |
+| Battery | `/sys/class/power_supply/BAT*` (energy or charge values, cycles, voltage, current) |
+| Temperatures, fans | `/sys/class/hwmon/*` (`applesmc`, `coretemp` and others) |
+| CPU load, processes | `/proc/stat`, `/proc/<pid>/stat` |
+| CPU clock | `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq` |
+| Memory | `/proc/meminfo` |
+| Brightness | `/sys/class/backlight/*`, `/sys/class/leds/*kbd_backlight*` |
+| Model | `/sys/class/dmi/id/product_name` |
+| Distribution | `/etc/os-release` |
 
-Technisch ist MacPilot eine einzelne Python-Datei mit [PyGObject](https://pygobject.gnome.org/), [GTK 4](https://www.gtk.org/) und [libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/). Ringanzeigen und Graphen werden mit Cairo gezeichnet, die Symbole sind eigene, an Adwaita angelehnte SVGs.
+Package manager outputs are always read with `LC_ALL=C`, so parsing works regardless of your system language.
 
-## Fehlerbehebung
+Technically MacPilot is a single Python file with [PyGObject](https://pygobject.gnome.org/), [GTK 4](https://www.gtk.org/) and [libadwaita](https://gnome.pages.gitlab.gnome.org/libadwaita/). Gauges and graphs are drawn with Cairo, the icons are custom SVGs in Adwaita style.
 
-Erster Schritt ist immer der Diagnosemodus. Er zeigt, was MacPilot auf deinem System findet:
+## Troubleshooting
+
+The first step is always the diagnostic mode. It shows what MacPilot finds on your system, including distribution, package manager and power service:
 
 ```bash
 macpilot --diagnose
 ```
 
 <details>
-<summary><b>Keine Lüfter oder SMC-Sensoren</b></summary>
+<summary><b>No fans or SMC sensors</b></summary>
 
-Das Kernelmodul `applesmc` ist nicht geladen:
+The `applesmc` kernel module isn’t loaded:
 
 ```bash
 lsmod | grep applesmc || sudo modprobe applesmc
@@ -236,27 +283,24 @@ lsmod | grep applesmc || sudo modprobe applesmc
 </details>
 
 <details>
-<summary><b>Energieprofil wird nicht angezeigt</b></summary>
+<summary><b>Power profiles are not shown</b></summary>
 
-`power-profiles-daemon` läuft nicht. Prüfen mit:
-
-```bash
-systemctl status power-profiles-daemon
-```
-
-Läuft stattdessen TLP, ist das gewollt: beide Dienste schließen sich gegenseitig aus.
+MacPilot shows the reason directly in the *Power profile* row:
+- **TLP is active**: that’s intended, TLP and power-profiles-daemon exclude each other.
+- **tuned is active** (Fedora): install `tuned-ppd`, then the profiles appear.
+- **Nothing installed**: MacPilot shows the matching install command for `power-profiles-daemon`.
 </details>
 
 <details>
-<summary><b>Helligkeit lässt sich nicht ändern</b></summary>
+<summary><b>Brightness can’t be changed</b></summary>
 
-`systemd-logind` erlaubt das nur aus der **aktiven grafischen Sitzung** heraus. Aus einer SSH-Sitzung oder einem anderen Benutzerkonto funktioniert es nicht.
+`systemd-logind` only allows this from the **active graphical session**. It doesn’t work from an SSH session or another user account.
 </details>
 
 <details>
-<summary><b>„Paket-Cache“-Knöpfe sind ausgegraut</b></summary>
+<summary><b>Package cache buttons are greyed out (Arch/Manjaro)</b></summary>
 
-Es fehlt `paccache` aus `pacman-contrib`:
+`paccache` from `pacman-contrib` is missing:
 
 ```bash
 sudo pacman -S --needed pacman-contrib
@@ -264,39 +308,40 @@ sudo pacman -S --needed pacman-contrib
 </details>
 
 <details>
-<summary><b>Installer meldet fehlende Pakete</b></summary>
+<summary><b>The installer reports missing packages or an old libadwaita</b></summary>
 
-```bash
-sudo pacman -S --needed python python-gobject python-cairo gtk4 libadwaita
-```
-
-Danach `./install.sh` erneut ausführen.
+Run the command the installer prints, then start `./install.sh` again. MacPilot needs libadwaita 1.4 or newer, which older releases such as Ubuntu 22.04 or Linux Mint 21 don’t provide.
 </details>
 
-## Projektstruktur
+## Project structure
 
 ```
 MacPilot/
-├── macpilot.py                   # die komplette App
-├── install.sh                    # Installer / Deinstaller (nur ~/.local)
-├── de.frankie.MacPilot.svg       # App-Icon
+├── macpilot.py                   # the whole app
+├── install.sh                    # installer / uninstaller (~/.local only)
+├── de.frankie.MacPilot.svg       # app icon
 ├── icons/hicolor/scalable/actions/
-│   └── macpilot-*-symbolic.svg   # eigene Symbolic-Icons
-├── docs/screenshots/             # Bilder für dieses README
+│   └── macpilot-*-symbolic.svg   # custom symbolic icons
+├── po/                           # translation sources (gettext)
+├── locale/                       # compiled translations
+├── tools/update-translations.sh  # developer tool for translations
+├── docs/screenshots/             # images for the READMEs (en, de)
+├── CHANGELOG.md
 ├── LICENSE
-└── README.md
+├── README.md
+└── README.de.md
 ```
 
-## Bekannte Grenzen
+## Known limitations
 
-- **Lüftersteuerung ist nur Anzeige.** Das Setzen von Drehzahlen erfordert root und übernimmt ohnehin der SMC.
-- **SMC-Sensornamen sind Näherungen.** Apple dokumentiert die Schlüssel nicht offiziell, die Namen stammen aus Community-Quellen. Unbekannte Sensoren erscheinen mit ihrem Schlüssel.
-- **Ladeschwelle (z. B. Laden bis 80 %)** wird derzeit nicht unterstützt.
-- **Hitzewarnungen** gibt es nur, solange MacPilot läuft.
-- Getestet mit libadwaita 1.5 und GTK 4.14, ausgelegt für libadwaita 1.4 und neuer.
+- **Fan control is display only.** Setting fan speeds needs root, and the SMC handles it anyway.
+- **SMC sensor names are approximations.** Apple doesn’t document the keys officially, the names come from community sources. Unknown sensors show their key.
+- **Charge limit (e.g. charging to 80 %)** is not supported.
+- **Heat warnings** only appear while MacPilot is running.
+- Tested with libadwaita 1.5 and GTK 4.14 on Ubuntu 24.04 with simulated MacBook sensors, and version 1.0 in daily use on Manjaro. The Fedora package names and the dnf code have not been tested on Fedora itself yet.
 
-## Lizenz
+## License
 
-[MIT](LICENSE). Mach damit, was du möchtest.
+[MIT](LICENSE). Do whatever you like with it.
 
-<p align="center"><sub>Gebaut mit GTK 4, libadwaita und einer Portion Liebe für alte MacBooks.</sub></p>
+<p align="center"><sub>Built with GTK 4, libadwaita and a soft spot for old MacBooks.</sub></p>
